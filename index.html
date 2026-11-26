@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#05060b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Nightmares">
+<title>Moonsilver</title>
+<link rel="manifest" href="manifest.webmanifest">
+<script src="pwa.js"></script>
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="lib/fonts/cinzel/latin-500.css">
+<link rel="stylesheet" href="lib/fonts/cinzel/latin-700.css">
+<link rel="stylesheet" href="lib/fonts/cinzel/latin-900.css">
+<link rel="stylesheet" href="lib/fonts/barlow-condensed/latin-500.css">
+<link rel="stylesheet" href="lib/fonts/barlow-condensed/latin-600.css">
+<link rel="stylesheet" href="lib/fonts/barlow-condensed/latin-700.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="fpsBox" style="display:none"></div>
+<main class="app" id="app">
+  <canvas id="view"></canvas>
+  <canvas id="fx"></canvas>
+  <div class="vig"></div><div class="hurt" id="hurt"></div><div class="flash" id="flash"></div>
+
+  <div class="hud" id="hud">
+    <div class="coinhud" id="coinHud"></div>
+    <div class="hp" id="hpBox">
+      <div class="bar" id="hpBar"><i class="ghost" id="hpGhost"></i><i class="fill" id="hpFill"></i><b id="hpTxt">100</b></div>
+      <div class="pips"><span><b id="kills">0</b> memories freed</span><span class="rel"><b id="relics">0</b>/<span id="relicsNeed">3</span> fragments</span><span class="rel" id="surgeWrap" style="display:none">Surge <b id="surgeT">0</b>s</span></div>
+    </div>
+    <div class="skillbar" id="skillBar" title="Ability charge">
+      <span class="sklab" id="skillLab">Ability</span>
+      <div class="sktrack"><i class="skfill" id="skillFill"></i></div>
+      <b class="sktxt" id="skillTxt">Ready</b>
+    </div>
+    <div class="track"><div class="line"><i class="prog" id="prog"></i><div id="nodes"></div><i class="you" id="you"></i></div><span id="depthTxt">Entrance</span></div>
+    <div class="boss" id="boss"><em id="bossName">The Cracked Reflection</em><div class="bar"><i class="ghost" id="bossGhost"></i><i class="fill" id="bossFill"></i></div></div>
+    <canvas id="minimap" width="160" height="200" aria-label="Map overview"></canvas>
+    <div class="topr" id="topR">
+      <button class="ibtn" id="muteBtn" aria-label="Sound"><svg viewBox="0 0 24 24" id="muteIco"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+      <button class="ibtn" id="pauseBtn" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button>
+    </div>
+    <div class="combo" id="combo"><b id="comboN">0</b><span>chain</span><i id="comboBar"></i></div>
+    <div class="toast" id="toast"></div>
+    <div class="tip" id="tip"></div>
+    <div class="chamber" id="chamber"><small id="chN"></small><strong id="chName"></strong></div>
+  </div>
+
+  <div id="joyZone"><div id="joyBase"><div id="joyKnob"></div></div></div>
+  <div class="pad">
+    <button class="b atk" id="bAtk" aria-label="Sword"><svg viewBox="0 0 24 24"><path d="M21 3 10 14M8 12l4 4M9 15l-5 5"/></svg></button>
+    <button class="b dash" id="bDash" aria-label="Dash"><svg viewBox="0 0 24 24"><path d="m5 6 6 6-6 6M12 6l6 6-6 6"/></svg></button>
+    <button class="b slide" id="bSlide" aria-label="Slide"><svg viewBox="0 0 24 24"><path d="M3 17h13l5-4M6 13l4-4 4 4"/></svg></button>
+    <button class="b med" id="bMed" aria-label="Medkit"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><i class="cnt" id="medCnt"></i></button>
+    <button class="b jump" id="bJump" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6"/></svg></button>
+    <button class="b run" id="bRun" aria-label="Run" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M13 4a2 2 0 1 0 0 .01M9 20l3-6 3 2v4M12 14l-1-4 4-1 2 3M8 9l3-1"/></svg></button>
+    <button class="b pulse" id="bPulse" aria-label="Shatter"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3a9 9 0 0 1 9 9M12 21a9 9 0 0 1-9-9"/></svg></button>
+  </div>
+
+  <button class="ibtn" id="fsBtn" aria-label="Full screen"><svg class="ex" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><svg class="co" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
+  <section class="screen" id="title">
+    <div class="tbox">
+      <div class="tkick">The Long Night of Hollowmere</div>
+      <h1><span>Moonsilver</span></h1>
+      <p>The Moon's mirror has learned to drink fear. A town sleeps. One wanderer walks the dark.</p>
+      <div class="tbtns"><button class="cta" id="go">Play</button><button class="ghostbtn" id="coopBtn">Co-op &middot; 2 to 4 players</button><button class="ghostbtn" id="setOpen" aria-label="Settings">&#9881; Settings</button></div>
+      <div class="keys"><span><kbd>WASD</kbd>move</span><span><kbd>J</kbd>sword</span><span><kbd>K</kbd>slide</span><span><kbd>H</kbd>medkit</span><span><kbd>Space</kbd>dash</span><span><kbd>F</kbd>jump</span><span><kbd>L</kbd>skill</span><span><kbd>, .</kbd>camera</span></div>
+      <div class="keys padkeys"><span><kbd>Stick</kbd>move</span><span><kbd>1 &#10005;</kbd>jump</span><span><kbd>2 &#9675;</kbd>dash</span><span><kbd>3 &#9633;</kbd>sword</span><span><kbd>4 &#9651;</kbd>slide</span><span><kbd>L1</kbd>medkit</span><span><kbd>R1</kbd>skill</span><span><kbd>Start</kbd>pause</span></div>
+      <div class="best" id="best"></div>
+    </div>
+  </section>
+
+  <section class="screen" id="avatars" data-cat="hero">
+    <header class="avtop">
+      <button class="ghostbtn" id="avBack">&lsaquo; Back</button>
+      <nav class="avcats" id="avCats"><button data-cat="hero" class="on">Hero</button><button data-cat="outfit">Outfit</button><button data-cat="sword">Sword</button></nav>
+      <span class="coinsline" id="avCoins"></span>
+    </header>
+    <div class="apanel">
+      <div class="strip c-hero" id="avTabs"></div>
+      <div class="strip c-outfit" id="ofTabs"></div>
+      <div class="strip c-sword" id="swTabs"></div>
+      <div class="avdetail">
+        <div class="c-hero"><h3 id="avName"></h3><p class="blurb" id="avBlurb"></p><p class="perk" id="avPerk"></p></div>
+        <div class="c-outfit"><h3 id="ofName"></h3><p class="blurb">Cosmetic only. It changes how you look, never how you fight.</p></div>
+        <div class="c-sword"><h3 id="swName"></h3><p class="blurb" id="swBlurb"></p></div>
+        <div class="sbars c-hero c-sword" id="avBars"></div>
+      </div>
+    </div>
+    <div class="avhint">Drag to rotate &middot; Tap to pose</div>
+    <footer class="avfoot"><button class="cta gold" id="swBuy" style="display:none"></button><button class="cta" id="avGo">Choose descent</button></footer>
+  </section>
+
+  <section class="screen" id="levels">
+    <header class="lvtop">
+      <button class="ghostbtn" id="lvBack">&lsaquo; Back</button>
+      <h2>Choose a descent</h2>
+      <span class="lvprog" id="lvProg"></span>
+    </header>
+    <div class="lcards" id="lvCards"></div>
+    <footer class="lvfoot"><button class="linkbtn" id="unlockAll">Unlock all levels</button></footer>
+  </section>
+
+  <section class="screen modal" id="boons">
+    <div class="lbox">
+      <h2>Choose a boon</h2>
+      <p class="sub" id="boonSub"></p>
+      <div class="lcards" id="boonCards"></div>
+    </div>
+  </section>
+
+  <section class="screen modal" id="pause"><div class="mbox"><h2>Paused</h2><p class="sub pre" id="pstats"></p>
+    <div class="btns"><button class="cta" id="resume">Resume</button><button class="ghostbtn" id="quit">Restart level</button><button class="ghostbtn" id="pauseSet">&#9881; Settings</button><button class="ghostbtn" id="toMenu">Main menu</button></div></div></section>
+  <section class="screen modal" id="settings"><div class="mbox setbox">
+    <h2>Settings</h2>
+    <label class="setrow namerow"><span>Your name</span><input id="nmYou" maxlength="14" placeholder="Wanderer" autocomplete="off" spellcheck="false"></label>
+    <div class="setlist">
+      <button class="setrow" id="setShake"></button>
+      <button class="setrow" id="setLefty"></button>
+      <button class="setrow" id="setGfx"></button>
+      <button class="setrow" id="setFps"></button>
+      <button class="setrow" id="setHaptics" style="display:none"></button>
+      <button class="setrow" id="setModels" style="display:none"></button>
+      <button class="setrow" id="setHud">Customize touch controls</button>
+      <button class="setrow" id="setInstall" style="display:none">Install the game on this device</button>
+      <button class="setrow" id="setBackup">Back up my progress</button>
+      <button class="setrow" id="setRestore">Restore progress from a backup</button>
+      <input type="file" id="restoreFile" accept=".json,application/json" style="display:none">
+    </div>
+    <div class="btns"><button class="cta" id="stBack">Done</button></div>
+  </div></section>
+  <section class="screen modal" id="end"><div class="mbox"><h2 id="endTitle"></h2><p class="sub" id="endMsg"></p><div class="stats" id="endStats"></div>
+    <div class="btns"><button class="cta" id="next">Next</button><button class="ghostbtn" id="retry">Try again</button><button class="ghostbtn" id="menu2">Main menu</button></div></div></section>
+  <div id="hudEdit"><b id="heName">Tap a control, then drag it</b>
+    <button data-h="dec">Smaller</button><button data-h="inc">Bigger</button><button data-h="od">Fade</button><button data-h="ou">Solid</button>
+    <button data-h="stick" id="heStick">Stick</button><button data-h="reset">Reset</button><button class="cta" data-h="done">Done</button></div>
+  <section class="screen modal" id="coop"><div class="mbox"><h2>Co-op</h2><p class="sub">2 to 4 players on the same Wi-Fi. One of you hosts, the others join with a one-time code. Bigger maps, many more enemies, and you can revive each other.</p>
+    <div class="btns"><button class="cta" id="coopHost">Host a game</button><button class="ghostbtn" id="coopJoin">Join a game</button></div>
+    <div class="btns small"><button class="linkbtn" id="coopBack">Back</button></div><p class="sub dim" id="coopNote"></p></div></section>
+  <section class="screen modal" id="lobby"><div class="mbox wide" id="lbBox"></div></section>
+  <section class="screen modal" id="story"><div class="mbox"><h2 id="stTitle"></h2><p class="sub pre" id="stText"></p><div class="btns"><button class="cta" id="stGo">Begin</button></div></div></section>
+  <div class="loader" id="loader"><div><strong>Building the dungeon</strong>One moment…</div></div>
+</main>
+<div class="rotate"><div><strong>Rotate your phone</strong>This dungeon is fought in landscape.</div></div>
+<script src="qr.js"></script>
+<script src="boot.js"></script>
+</body>
+</html>
