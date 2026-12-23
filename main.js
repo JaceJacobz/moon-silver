@@ -143,7 +143,7 @@ const Music=(()=>{
     if(m){try{audio.pause()}catch(_){}}
     else if(started){audio.volume=VOL;audio.play().catch(()=>{})}
   }
-  return {start,setMuted,ensure};
+  return {start,setMuted,ensure,rate:r=>{if(audio)audio.playbackRate=r}};
 })();
 
 /* ---------------------------------------------------------------------
@@ -876,7 +876,7 @@ function buildWorld(li){
   FT.tele=[];FT.vent=[];FT.gate=[];FT.crumble=[];FT.belt=[];FT.secret=[];
   const m=(NET.started&&NET.mode!=='dm'?MPMAP:MAPS)[li];
   const RINGMODE=NET.started&&NET.mode==='dm';
-  LAY=RINGMODE?ringLayout():genLayout(m,m.seed);const RING=!!LAY.ring;GW=LAY.GW;GH=LAY.GH;rooms=LAY.rooms;dyn=new Uint8Array(GW*GH);
+  LAY=RINGMODE?ringLayout():genLayout(m,DAILY&&!NET.started?DAILY:m.seed);const RING=!!LAY.ring;GW=LAY.GW;GH=LAY.GH;rooms=LAY.rooms;dyn=new Uint8Array(GW*GH);
   const sr=rooms[LAY.S];
   OX=((sr.x0+sr.x1+1)/2)*G;OZ=10-((sr.y0+sr.y1+1)/2)*G;       // start room centre sits at world (0,10)
   const WR=mulberry(m.seed*31+7),wr=(a,b)=>a+WR()*(b-a);
@@ -2049,6 +2049,59 @@ const LEVELS=[
    boss:{name:'The Seventh Fear',style:'bossThrone',hp:2100,speed:7.2,call:true,spin:true,aggr:true,dashBias:true}},
 ];
 let levelIdx=0,LV=LEVELS[0],ENC=[];
+/* ---- daily descent, chain, seals ---- */
+let DAILY=0,lastChain=0,hemiBase=0,seals=null,seenEnc=0;const wisps=[];
+const today=()=>+new Date().toISOString().slice(0,10).replace(/-/g,'');
+const drand=k=>DAILY&&!NET.started?mulberry(DAILY*31+k):Math.random;
+const has=(a,b)=>boons.includes(a)&&boons.includes(b);
+const DUOS=[['edge','fatal','Silver Harvest: kills shed extra coins'],['leech','momentum','Blood Tide: kills hold your chain longer'],['phase','riposte','Moon Dancer: perfect dodges add 5 chain'],['crusher','aftershock','World Breaker: heavy kills burst outward']];
+function onKill(e,o){
+  wisps.push({x:e.pos.x,y:1.2,z:e.pos.z,t:0});
+  if(o.remote)return;
+  if(has('leech','momentum'))comboT=4;
+  if(has('edge','fatal'))earnCoins(2,e.pos.x,e.pos.z);
+  if(has('crusher','aftershock')&&o.heavy){ringFx(e.pos.x,e.pos.z,.3,4,.4,0xffe39a,1);for(const n of enemies)if(n!==e&&n.state!=='dead'&&Math.hypot(n.pos.x-e.pos.x,n.pos.z-e.pos.z)<4)damageEnemy(n,30,{dx:0,dz:0})}
+  if(!NET.started&&enemies.every(n=>n===e||n.state==='dead'))slowT=Math.max(slowT,.9);
+}
+function moonTick(dt){
+  if(lastChain>=10&&!combo){toast('Chain of '+lastChain+' lost','#ff8aa0');Snd.play('hurt')}
+  lastChain=combo;Music.rate(1+Math.min(combo,30)*.004);
+  heroLight.intensity=22+Math.min(combo,30)*1.2;
+  hemi.intensity=hemiBase+Math.min(encIdx,8)*.1;
+  for(let i=wisps.length-1;i>=0;i--){const w=wisps[i];w.t+=dt;const k=1-Math.exp(-w.t*w.t*8*dt);
+    w.x=lerp(w.x,P.pos.x,k);w.z=lerp(w.z,P.pos.z,k);w.y=lerp(w.y,1.2,k)+(w.t<.4?dt*3:0);
+    emit(w.x,w.y,w.z,0,.3,0,.35,.45,.05,.6,.85,1,.9);
+    if(w.t>.4&&Math.hypot(w.x-P.pos.x,w.z-P.pos.z)<.5||w.t>3)wisps.splice(i,1)}
+  if(NET.started)return;
+  if(encIdx>seenEnc){seenEnc=encIdx;if(encIdx===1){
+    const at=[[-3,0],[0,3],[3,0]].map(([x,z])=>{const p=new V3(P.pos.x+x,0,P.pos.z+z);snapOpen(p,.6);return p});
+    const r=drand(7),order=[0,1,2].sort(()=>r()-.5);
+    seals={at,order,step:0,t:0,on:-1,beat:-1};toast('Moon Seals: step on them in the order they flash','#ffe39a')}}
+  if(!seals)return;
+  seals.t+=dt;const beat=Math.floor(seals.t/.6);
+  if(beat!==seals.beat){seals.beat=beat;const p=seals.at[seals.order[beat%5]];
+    for(const q of seals.at)ringFx(q.x,q.z,.8,.9,.7,0x4a6a99,.7);
+    if(p)ringFx(p.x,p.z,.1,1.2,.5,0xffe39a,1)}
+  const on=seals.at.findIndex(p=>Math.hypot(p.x-P.pos.x,p.z-P.pos.z)<1);
+  if(on>=0&&on!==seals.on){
+    if(on===seals.order[seals.step]){seals.step++;Snd.play('pickup');
+      if(seals.step===3){earnCoins(60,P.pos.x,P.pos.z);P.hp=P.maxHp;toast('Tomb treasure claimed','#ffe39a');seals=null;return}}
+    else{seals.step=0;hurtPlayer(12);toast('A trap! Watch the order again','#ff8aa0')}}
+  seals.on=on;
+}
+function nextGoal(win){
+  const g=[];const c=SWORDS.filter((w,i)=>!isOwned(i)&&w.cost>(save.coins||0)).map(w=>w.cost).sort((a,b)=>a-b)[0];
+  if(c)g.push(Math.ceil(c-save.coins)+' Moonsilver to your next sword');
+  if(win&&dmgTaken>70)g.push('take '+Math.ceil(dmgTaken-70)+' less damage for 3 stars');
+  else if(win&&runT>480)g.push(Math.ceil(runT-480)+' seconds faster for 3 stars');
+  return g.length?'  Next goal: '+g.join(', or ')+'.':'';
+}
+function shareBtn(score){
+  let b=$('share');if(!b){b=document.createElement('button');b.id='share';b.className='ghostbtn';$('retry').after(b)}
+  b.style.display=DAILY&&!NET.started?'':'none';b.textContent='Share';
+  b.onclick=()=>{const text='Moonsilver Daily '+DAILY+': '+score+' points, best chain '+maxCombo+'. '+location.href;
+    if(navigator.share)navigator.share({text}).catch(()=>{});else navigator.clipboard.writeText(text).then(()=>b.textContent='Copied')};
+}
 const invHex=c=>'#'+(0xffffff^parseInt(c.slice(1),16)).toString(16).padStart(6,'0');
 function mirrorOf(st){
   return {cloth:invHex(st.cloth),dark:invHex(st.dark),armor:invHex(st.armor),skin:invHex(st.skin),hood:invHex(st.hood),cape:'#8a1d3a',
@@ -2084,12 +2137,13 @@ const MAP_INTRO=[
 
 function pickUnownedBoon(except){
   const pool=Object.keys(BOONS).filter(id=>!boons.includes(id)&&id!==except);
-  return pool.length?pick(pool):null;
+  return pool.length?pool[drand(boons.length+pool.length*13)()*pool.length|0]:null;
 }
 function hallRoster(levelI,idx){
   const pool=[...new Set(LEVELS[levelI].enc.flatMap(c=>c[1]))].filter(t=>CFG[t]&&!CFG[t].boss);
   const light=pool.filter(t=>CFG[t].hp<250),heavy=pool.filter(t=>CFG[t].hp>=250);
-  const L=()=>pick(light.length?light:pool),Hv=()=>pick(heavy.length?heavy:pool);
+  const r=drand(100+levelI*10+idx),from=a=>a[r()*a.length|0];
+  const L=()=>from(light.length?light:pool),Hv=()=>from(heavy.length?heavy:pool);
   if(idx<=1)return [{t:L(),tier:0},{t:L(),tier:0},{t:L(),tier:1}];
   if(idx===2)return [{t:L(),tier:0},{t:L(),tier:0},{t:L(),tier:1},{t:L(),tier:1}];
   return [{t:Hv(),tier:2},{t:L(),tier:0},{t:L(),tier:0},{t:L(),tier:1}];
@@ -2510,8 +2564,8 @@ function updateDark(dt,here){
     const n=here.braz.filter(b=>b.lit).length;target=1-(n/here.braz.length)*.88;
   }
   darkK=damp(darkK,target,3,dt);
-  hemi.intensity=.95*(1-.72*darkK);key.intensity=2.3*(1-.8*darkK);scene.fog.density=TH.fogD*(1+.8*darkK);
-  heroLight.intensity=22+darkK*22;
+  hemi.intensity=(.95+Math.min(encIdx,8)*.1)*(1-.72*darkK);key.intensity=2.3*(1-.8*darkK);scene.fog.density=TH.fogD*(1+.8*darkK);
+  heroLight.intensity=22+darkK*22+Math.min(combo,30)*1.2;
 }
 function lightBrazier(b){
   b.lit=true;const fl=worldGroup.userData.flames;
@@ -2923,7 +2977,7 @@ async function hostRoom(){
   try{await loadPeerJS()}
   catch(e){NET.msg='Could not reach the matchmaking service. Check your internet, or use QR codes.';NET.failed=true;return renderLobby()}
   const attempt=n=>{
-    const code=String(1000+Math.floor(Math.random()*9000));
+    const code=NET.quick?'q'+(1+n%3):String(1000+Math.floor(Math.random()*9000));
     const peer=new Peer(PEER_PREFIX+code,PEER_OPTS);NET.peer=peer;
     peer.on('open',()=>{if(NET.role!=='host')return;NET.roomCode=code;NET.msg='';renderLobby()});
     peer.on('error',err=>{
@@ -2951,7 +3005,7 @@ async function clientJoinRoom(code){
   catch(e){NET.stage='enter';NET.failed=true;NET.msg='Could not reach the matchmaking service. Check your internet, or use QR codes.';return renderLobby()}
   let done=false;
   const peer=new Peer(PEER_OPTS);NET.peer=peer;
-  const fail=m=>{if(done)return;done=true;NET.stage='enter';NET.failed=true;NET.msg=m;delete NET.peers[0];try{peer.destroy()}catch(_){}NET.peer=null;renderLobby()};
+  const fail=m=>{if(done)return;done=true;NET.stage='enter';NET.failed=true;NET.msg=m;delete NET.peers[0];try{peer.destroy()}catch(_){}NET.peer=null;if(NET.quick)return quickMatch(NET.quick+1);renderLobby()};
   peer.on('error',err=>fail(err.type==='peer-unavailable'?'No room with that code. Check the digits.':'Connection problem ('+err.type+'). Try again.'));
   peer.on('open',()=>{
     const conn=peer.connect(PEER_PREFIX+code,{reliable:true,serialization:'json'});
@@ -2982,10 +3036,19 @@ function copyText(t){
 
 /* ---- lobby: host ---- */
 function showCoop(){NET.flow=false;setupMenu('title');state='menu';showScreen('coop')}
-function hostOpen(){
-  leaveCoop(true);
+const TEAM=['Moon','Ember'],TEAMC=['#8fd3ff','#ff9a5a'];
+const teamOf=i=>NET.teams&&NET.mode==='dm'&&NET.players[i]?NET.players[i].team|0:-1;
+function offlineHost(){hostOpen(true);NET.manual=true;hostInvite()}
+function offlineJoin(){joinOpen();NET.manualJoin=true;lbAction('scaninvite')}
+function quickMatch(n=1){
+  if(n===1){joinOpen();NET.quick=1}else NET.quick=n;
+  if(NET.quick>3){hostOpen();NET.quick=1;return}
+  clientJoinRoom('q'+NET.quick);
+}
+function hostOpen(off){
+  leaveCoop(true);NET.quick=0;NET.teams=false;
   NET.role='host';NET.me=0;NET.mode='coop';NET.players={0:Object.assign({id:0},myInfo())};NET.peers={};NET.lvl=Math.min(save.unlocked,levelIdx||0);NET.stage='idle';NET.msg='';
-  showScreen('lobby');renderLobby();hostRoom();
+  showScreen('lobby');renderLobby();if(!off)setTimeout(hostRoom)
 }
 async function hostInvite(){
   const slot=[1,2,3].find(i=>!NET.players[i]&&!(NET.pending&&NET.pending.slot===i));
@@ -3010,10 +3073,10 @@ async function hostConnect(reply){
   }catch(e){NET.stage='offer';NET.msg='That code did not work. Scan their code again.';renderLobby()}
 }
 function hostCancel(){if(NET.pending){try{NET.pending.link.close()}catch(_){}}NET.pending=null;NET.stage='idle';NET.msg='';renderLobby()}
-function sendLobby(){toAll('lobby',{players:NET.players,lvl:NET.lvl,mode:NET.mode});if(el.lobby.classList.contains('on'))renderLobby()}
+function sendLobby(){toAll('lobby',{players:NET.players,lvl:NET.lvl,mode:NET.mode,teams:NET.teams});if(el.lobby.classList.contains('on'))renderLobby()}
 NH.hi=(d,from)=>{
   if(NET.role!=='host'||NET.started)return;
-  NET.players[from]=Object.assign({id:from},d);NET.pending=null;NET.stage='idle';NET.msg=(d.name||'A player')+' joined.';
+  NET.players[from]=Object.assign({id:from,team:from%2},d);NET.pending=null;NET.stage='idle';NET.msg=(d.name||'A player')+' joined.';
   toPeer(from,'welcome',{id:from});sendLobby();Snd.play('pickup');
 };
 function netLost(id){
@@ -3039,7 +3102,7 @@ function leaveCoop(silent){
 
 /* ---- lobby: guest ---- */
 function joinOpen(){
-  leaveCoop(true);NET.role='client';NET.players={};NET.stage='enter';NET.msg='';showScreen('lobby');renderLobby();
+  leaveCoop(true);NET.quick=0;NET.role='client';NET.players={};NET.stage='enter';NET.msg='';showScreen('lobby');renderLobby();
 }
 async function clientJoin(code){
   try{
@@ -3053,13 +3116,13 @@ async function clientJoin(code){
   renderLobby();
 }
 NH.welcome=d=>{NET.me=d.id;NET.stage='in';renderLobby()};
-NH.full=()=>{NET.msg='That room is full.';NET.stage='enter';delete NET.peers[0];if(NET.peer){try{NET.peer.destroy()}catch(_){}NET.peer=null}renderLobby()};
-NH.lobby=d=>{NET.players=d.players;NET.lvl=d.lvl;NET.mode=d.mode||'coop';if(NET.stage!=='in')NET.stage='in';renderLobby()};
-NH.start=d=>{NET.players=d.players;NET.n=d.n;NET.mode=d.mode||'coop';mpStart(d.li)};
+NH.full=()=>{NET.msg='That room is full.';NET.stage='enter';delete NET.peers[0];if(NET.peer){try{NET.peer.destroy()}catch(_){}NET.peer=null}if(NET.quick)return quickMatch(NET.quick+1);renderLobby()};
+NH.lobby=d=>{NET.players=d.players;NET.lvl=d.lvl;NET.mode=d.mode||'coop';NET.teams=d.teams;if(NET.stage!=='in')NET.stage='in';renderLobby()};
+NH.start=d=>{NET.teams=d.teams;NET.players=d.players;NET.n=d.n;NET.mode=d.mode||'coop';mpStart(d.li)};
 
 function lbPlayers(){
   return [0,1,2,3].map(i=>{const p=NET.players[i];
-    return `<div class="pl${p?' on':''}"><span>${i+1}</span><b>${p?esc(p.name)+(i===NET.me?' (you)':''):'Open'}</b><em>${p&&AV[p.av]?esc(AV[p.av].name):''}</em></div>`}).join('');
+    return `<div class="pl${p?' on':''}"><span>${i+1}</span><b>${p?esc(p.name)+(i===NET.me?' (you)':''):'Open'}</b><em>${p&&AV[p.av]?esc(AV[p.av].name):''}</em>${p&&teamOf(i)>=0?`<button class="ghostbtn" data-a="team${i}" style="color:${TEAMC[teamOf(i)]}"${NET.role==='host'?'':' disabled'}>${TEAM[teamOf(i)]}</button>`:''}</div>`}).join('');
 }
 function renderLobby(){
   const b=$('lbBox');if(!b)return;
@@ -3083,7 +3146,7 @@ function renderLobby(){
     }
     if(NET.stage==='idle'){
       const lv=LEVELS[NET.lvl];
-      body+=`<div class="btns small"><button class="ghostbtn" data-a="mode">Mode: ${NET.mode==='dm'?'Deathmatch':'Co-op'}</button></div><p class="sub dim">${NET.mode==='dm'?'Everyone fights everyone. First to '+NET.target+' wins. Stamina, blocks and parries decide fights.':'Fight the nightmares together. Revive each other.'}</p>
+      body+=`<div class="btns small"><button class="ghostbtn" data-a="mode">Mode: ${NET.mode==='dm'?'Deathmatch':'Co-op'}</button>${NET.mode==='dm'?`<button class="ghostbtn" data-a="teams">${NET.teams?'Teams: Moon vs Ember':'Free for all'}</button>`:''}</div><p class="sub dim">${NET.mode==='dm'?'Everyone fights everyone. First to '+NET.target+' wins. Stamina, blocks and parries decide fights.':'Fight the nightmares together. Revive each other.'}</p>
         <div class="lvrow"><button class="ghostbtn" data-a="lvl-">◀</button><span>Level ${NET.lvl+1}<br><b>${esc(lv.name)}</b></span><button class="ghostbtn" data-a="lvl+">▶</button></div>
         <div class="btns"><button class="cta" data-a="start"${cnt<2?' disabled':''}>Start mission</button></div>`;
       if(cnt<2)body+=`<p class="sub dim">Waiting for another player to join…</p>`;
@@ -3109,6 +3172,8 @@ function renderLobby(){
   const qc=$('lbQR');if(qc&&NET.code){try{QRM.draw(qc,NET.code,320)}catch(_){qc.remove()}}
 }
 async function lbAction(a){
+  if(/^team\d$/.test(a)){const p=NET.players[a[4]];if(p)p.team=1-(p.team|0);sendLobby();return renderLobby()}
+  if(a==='teams'){NET.teams=!NET.teams;for(const i in NET.players)NET.players[i].team??=i%2;sendLobby();return renderLobby()}
   if(a==='invite'){NET.showText=false;return hostInvite()}
   if(a==='txt'){NET.showText=!NET.showText;return renderLobby()}
   if(a==='scanreply'){const v=await scanQR('Scan the code on the other phone');if(v)return hostConnect(v);return}
@@ -3132,7 +3197,7 @@ async function lbAction(a){
 }
 function initCoop(){
   $('coopBtn').onclick=()=>{tryFullscreen();NET.flow=true;toAvatars();$('avGo').textContent='Continue to co-op'};
-  $('coopHost').onclick=hostOpen;$('coopJoin').onclick=joinOpen;$('coopBack').onclick=()=>setupMenu('title');
+  $('coopHost').onclick=()=>hostOpen();$('coopJoin').onclick=joinOpen;$('offHost').onclick=offlineHost;$('offJoin').onclick=offlineJoin;$('quick').onclick=()=>quickMatch();$('coopBack').onclick=()=>setupMenu('title');
   $('lobby').addEventListener('input',e=>{if(e.target&&e.target.id==='lbCodeIn'&&/^\d{4}$/.test(e.target.value))lbAction('joinroom')});
   $('lobby').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)lbAction(b.dataset.a)});
   if(typeof RTCPeerConnection==='undefined'){$('coopHost').disabled=true;$('coopJoin').disabled=true;$('coopNote').textContent='This browser does not support co-op connections.'}
@@ -3142,7 +3207,8 @@ function initCoop(){
 function netStart(li){
   if(NET.role!=='host')return;
   NET.n=playerCount();
-  toAll('start',{li,n:NET.n,players:NET.players,mode:NET.mode});
+  if(NET.teams&&NET.mode==='dm'&&new Set(Object.keys(NET.players).map(teamOf)).size<2){NET.msg='Put at least one player on each team.';return renderLobby()}
+  toAll('start',{li,n:NET.n,players:NET.players,mode:NET.mode,teams:NET.teams});
   mpStart(li);
 }
 function makePuppet(id,info){
@@ -3408,7 +3474,7 @@ function lbAfterEnd(){
   $('retry').style.display=host?'':'none';
   $('retry').textContent=endWin?'Replay level':'Try again';
   $('menu2').textContent='Leave party';
-  if(NET.mode==='dm'){const w=NET.winner;const ids=Object.keys(NET.players).map(Number).sort((a,b)=>(NET.score[b]||0)-(NET.score[a]||0));el.endMsg.textContent=(w===NET.me?'You win. ':(NET.players[w]?NET.players[w].name+' wins. ':''))+ids.map(i=>NET.players[i].name+' '+(NET.score[i]||0)).join('  ·  ')+(host?'':'  Waiting for the host…');el.next.style.display='none';$('retry').textContent='Rematch'}
+  if(NET.mode==='dm'){const w=NET.winner;const ids=Object.keys(NET.players).map(Number).sort((a,b)=>(NET.score[b]||0)-(NET.score[a]||0));el.endMsg.textContent=(teamOf(w)>=0?'Team '+TEAM[teamOf(w)]+' wins. ':w===NET.me?'You win. ':(NET.players[w]?NET.players[w].name+' wins. ':''))+ids.map(i=>NET.players[i].name+' '+(NET.score[i]||0)).join('  ·  ')+(host?'':'  Waiting for the host…');el.next.style.display='none';$('retry').textContent='Rematch'}
   else if(!host)el.endMsg.textContent=(endWin?'Well fought. ':'')+'Waiting for the host to choose what happens next.';
   else if(!endWin)el.endMsg.textContent='Your party fell in chamber '+Math.min(encIdx+1,ENC.length)+'. Try again together.';
 }
@@ -3744,7 +3810,7 @@ function dmPose(f){
 
 /* ---- landing a hit on somebody: we only say what we did, they decide what it meant ---- */
 function pvpHit(e,dmg,o){
-  if(e.state!=='live')return false;
+  if(e.state!=='live'||(teamOf(NET.me)>=0&&teamOf(NET.me)===teamOf(e.id)))return false;
   const hx=e.pos.x,hy=e.y+1.25,hz=e.pos.z;
   sparks(_v.set(hx,hy,hz),o.dx,o.dz,10,0xff8a9a,8);Snd.play('hit',!!o.heavy);addHitMarker(e,false);
   P.landed=true;
@@ -3794,7 +3860,8 @@ function dmScore(k,v){
   if(k>=0&&k!==v&&NET.players[k])NET.score[k]=(NET.score[k]||0)+1;
   const msg={s:NET.score,f:[k,v]};
   toAll('score',msg);NH.score(msg);
-  if(k>=0&&(NET.score[k]||0)>=NET.target){NET.over=true;toAll('mend',{w:k});NH.mend({w:k})}
+  const t=teamOf(k),total=t<0?NET.score[k]||0:Object.keys(NET.players).reduce((s,i)=>s+(teamOf(i)===t?NET.score[i]||0:0),0);
+  if(k>=0&&total>=NET.target){NET.over=true;toAll('mend',{w:k});NH.mend({w:k})}
 }
 const pname=id=>id===NET.me?'You':(NET.players[id]?NET.players[id].name:'Someone');
 NH.score=d=>{
@@ -3893,7 +3960,7 @@ function loadLevel(i){
   ENC.push({name:LV.boss.name,spawn:['boss'],boss:true});
   applyTheme(THEMES[LV.theme]);
   sealRoom(rooms[LAY.B],true,true,true);
-  applyTheme(THEMES[LV.theme]);
+  applyTheme(THEMES[LV.theme]);hemiBase=hemi.intensity;
 }
 
 /* ---- the hero ---- */
@@ -4451,7 +4518,7 @@ function playerDie(){
 }
 function perfectDodge(e){
   if(P.isRemote){toPeer(P.id,'pd',{});return}
-  perfects++;slowT=.75;flashA=Math.max(flashA,.25);
+  perfects++;if(has('phase','riposte')){combo+=5;comboT=2.6}slowT=.75;flashA=Math.max(flashA,.25);
   P.pulseCD=Math.max(0,P.pulseCD-Math.min(4,P.av.dodgeCD||4));
   if(P.S.dodgeHeal){P.hp=Math.min(P.S.maxHp,P.hp+P.S.dodgeHeal);floater(P.pos.x,2.3,P.pos.z,'+'+P.S.dodgeHeal,'#7dffc0',1.1)}
   toast('Perfect dodge',P.av.id==='seer'&&P.pulseCD<=0?'#c59bff':'#8fd3ff');Snd.play('perfect');
@@ -4777,7 +4844,7 @@ function killEnemy(e,o){
   e.state='dead';e.deadT=0;kills++;
   if(e.cannon){e.cannon.traverse(n=>{if(n.material&&n.material.color&&!n.material.userData.dim){n.material=n.material.clone();n.material.userData.dim=1;n.material.color.multiplyScalar(.3)}});burst(_v.set(e.pos.x,1,e.pos.z),30,0x555555,4,1,.9)}   // the silenced cannon goes dark
   if(e.mod==='volatile'){volBlasts.push({x:e.pos.x,z:e.pos.z,t:.9,r:3.3});ringFx(e.pos.x,e.pos.z,.2,3.4,.9,0xff4060,.9)}   // Volatile: a telegraphed blast
-  coinFor(e);
+  coinFor(e);onKill(e,o);
   endAct(e);releaseToken(e);e.queue.length=0;
   const fireKill=P.sw&&P.sw.killFx==='burn';
   e.fireKill=fireKill;
@@ -5582,7 +5649,7 @@ function resetGame(){
   hitStop=slowT=shake=hurtA=flashA=fovKick=abr=0;
   coinsRun=0;encIdx=0;enc=null;tokensUsed=0;ghostHp=100;lastHpPct=-1;lastKills=-1;lastCombo=-1;lastDepth='';lastBossName='';
   camSnap();camera.clearViewOffset();
-  uiNodes();
+  uiNodes();seals=null;seenEnc=0;lastChain=0;wisps.length=0;
 }
 /* ---- MOONSILVER: the coin of the Mirror. Echoes shed it when they fall.
    It buys you better steel, and the deeper Echoes carry better steel too. ---- */
@@ -5613,7 +5680,7 @@ function coinFor(e){
   if(DM())return;
   let v=e.cfg&&e.cfg.boss?30:(COIN_VAL[e.type]||1);
   if(e.tier)v*=2;
-  v*=1+levelIdx*.22;
+  v*=(1+levelIdx*.22)*(1+Math.min(combo,30)/30);
   earnCoins(v,e.pos.x,e.pos.z);
 }
 function bankCoins(){if(coinsDirty){writeSave();coinsDirty=false}}
@@ -6167,7 +6234,8 @@ function drawHits(g,s){
 function startRun(li,mode){tryFullscreen();
   li=+li;if(!(li>=0&&li<LEVELS.length)){alert('Invalid level');return}
   try{Snd.init();Snd.resume();Music.start()}catch(_){}
-  if(mode==='fresh')boons=[];
+  if(mode!=='retry')DAILY=mode==='daily'?today():0;
+  if(mode==='fresh'||mode==='daily')boons=[];
   else if(mode==='retry')boons=levelBoons.slice();
   levelBoons=boons.slice();
   if(!P||P.av!==AV[avIdx]||P.sw!==SWORDS[swIdx])buildPlayer(avIdx);
@@ -6187,6 +6255,7 @@ function startRun(li,mode){tryFullscreen();
   setTimeout(()=>{if(state==='play')tipOnce(32,'Side halls break off the road. Each holds a fragment — take them all or the end will not open.')},5200);
   last=performance.now();
 }
+$('dailyBtn').onclick=()=>startRun(today()%LEVELS.length,'daily');
 const startGame=()=>{if(state==='menu')toAvatars();else startRun(levelIdx,'retry')};
 function pauseGame(){
   if(state!=='play')return;
@@ -6204,7 +6273,8 @@ function resumeGame(){if(NET.paused){NET.paused=false;showScreen(null);last=perf
 let offered=[];
 function offerBoons(){
   const pool=Object.keys(BOONS).filter(id=>!boons.includes(id)),picks=[];
-  while(picks.length<3&&pool.length)picks.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
+  const r=drand(500+encIdx*17+boons.length);
+  while(picks.length<3&&pool.length)picks.push(pool.splice(Math.floor(r()*pool.length),1)[0]);
   if(!picks.length)return;
   offered=picks;if(NET.started)NET.choosing=true;else state='choose';
   el.boonSub.textContent='The mirror offers a gift. It lasts for the rest of your run.';
@@ -6214,7 +6284,8 @@ function offerBoons(){
 function pickBoon(id){
   if((state!=='choose'&&!NET.choosing)||!BOONS[id])return;
   boons.push(id);recalcStats();if(BOONS[id].now)BOONS[id].now();
-  toast(BOONS[id].name,BOONS[id].c);Snd.play('pickup');
+  const duo=DUOS.find(d=>(d[0]===id||d[1]===id)&&has(d[0],d[1]));
+  toast(duo?duo[2]:BOONS[id].name,BOONS[id].c);Snd.play('pickup');
   NET.choosing=false;state='play';showScreen(null);last=performance.now();
 }
 el.boonCards.addEventListener('click',e=>{const b=e.target.closest('.card');if(b)pickBoon(b.dataset.id)});
@@ -6280,7 +6351,8 @@ function reportCard(st,rk){
 function showEnd(){
   const win=endWin,lastLevel=levelIdx===LEVELS.length-1;
   state=win?'won':'dead';endTimer=-1;
-  let extra='';
+  let extra='',runScore=0;
+  const keep=DAILY?JSON.stringify([save.best,save.unlocked]):null;
   if(win){
     const score=Math.max(0,Math.round(kills*100+perfects*200+maxCombo*25+Math.max(0,420-runT)*4-dmgTaken*3));
     const st=1+(dmgTaken<=160?1:0)+(dmgTaken<=70&&runT<=480?1:0);
@@ -6290,7 +6362,7 @@ function showEnd(){
     if(!prev||score>prev.score)save.best[levelIdx]={score,stars:Math.max(st,prev?prev.stars:0),time:Math.min(runT,prev?prev.time:1e9),rank:better?rk.rank:prevRank};
     else{prev.stars=Math.max(prev.stars,st);prev.time=Math.min(prev.time,runT);if(better)prev.rank=rk.rank}
     save.stats=save.stats||{};const ls=save.stats;ls.wins=(ls.wins||0)+1;ls.fin=(ls.fin||0)+RS.fin;ls.slips=(ls.slips||0)+RS.slips;ls.perfects=(ls.perfects||0)+perfects;ls.bestChain=Math.max(ls.bestChain||0,maxCombo);
-    window.__lastRank={stat,rk,prevRank,better};
+    window.__lastRank={stat,rk,prevRank,better};runScore=score;
     save.unlocked=Math.max(save.unlocked,Math.min(levelIdx+1,LEVELS.length-1));writeSave();
     extra=`<div>Score<b>${score}</b></div><div>Rank<b style="font-size:1.6em;color:${{S:'#ffd36b',A:'#7dffc0',B:'#8fd3ff',C:'#c9c2d6'}[rk.rank]}">${rk.rank}</b></div>`;
     showReport(stat,rk,prevRank,better);
@@ -6306,6 +6378,11 @@ function showEnd(){
   el.next.style.display=(win&&!lastLevel)?'':'none';
   el.next.textContent='Next: '+(win&&!lastLevel?LEVELS[levelIdx+1].name:'');
   $('retry').textContent=win?'Replay level':'Try again';
+  if(keep){[save.best,save.unlocked]=JSON.parse(keep);el.next.style.display='none';
+    const d=save.daily&&save.daily.date===DAILY?save.daily.score:0;save.daily={date:DAILY,score:Math.max(d,runScore)};coinsDirty=true;
+    el.endMsg.textContent+='  Daily best: '+save.daily.score+'.'}
+  if(!NET.started)el.endMsg.textContent+=nextGoal(win);
+  shareBtn(runScore);
   lbAfterEnd();
   el.endMsg.textContent+='   ·   +'+coinsRun+' Moonsilver  (◈ '+save.coins+')';bankCoins();
   showScreen('end');
@@ -6694,6 +6771,7 @@ function stepGame(raw){
   updatePlayer(pDt,raw);if(NET.started)netTick(raw);updateEnemies(dt);updateBurns(dt);updateAfterimages(dt);updateShocks(dt);updateProjectiles(dt);updateOrbs(dt);updateEnc(dt);updateRooms(dt);
   updateSurprise(dt);
   if(comboT>0){comboT-=dt;if(comboT<=0)combo=0}
+  if(state==='play')moonTick(dt);
   {const VP=viewP();focus.set(VP.pos.x,0,VP.pos.z)}
   updateBarriers(dt,simT);updateDoors(dt);updateLights(dt,simT);emitTorchFire(dt,simT);emitDust(dt);
   updateParticles(dt);updateFlatFx(dt);

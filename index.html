@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Nightmares">
+<meta name="apple-mobile-web-app-title" content="Moonsilver">
 <title>Moonsilver</title>
 <link rel="manifest" href="manifest.webmanifest">
 <script src="pwa.js"></script>
@@ -72,7 +72,7 @@
       <div class="tkick">The Long Night of Hollowmere</div>
       <h1><span>Moonsilver</span></h1>
       <p>The Moon's mirror has learned to drink fear. A town sleeps. One wanderer walks the dark.</p>
-      <div class="tbtns"><button class="cta" id="go">Play</button><button class="ghostbtn" id="coopBtn">Co-op &middot; 2 to 4 players</button><button class="ghostbtn" id="setOpen" aria-label="Settings">&#9881; Settings</button></div>
+      <div class="tbtns"><button class="cta" id="go">Play</button><button class="ghostbtn" id="dailyBtn">Daily Descent</button><button class="ghostbtn" id="coopBtn">Co-op &middot; 2 to 4 players</button><button class="ghostbtn" id="setOpen" aria-label="Settings">&#9881; Settings</button></div>
       <div class="keys"><span><kbd>WASD</kbd>move</span><span><kbd>J</kbd>sword</span><span><kbd>K</kbd>slide</span><span><kbd>H</kbd>medkit</span><span><kbd>Space</kbd>dash</span><span><kbd>F</kbd>jump</span><span><kbd>L</kbd>skill</span><span><kbd>, .</kbd>camera</span></div>
       <div class="keys padkeys"><span><kbd>Stick</kbd>move</span><span><kbd>1 &#10005;</kbd>jump</span><span><kbd>2 &#9675;</kbd>dash</span><span><kbd>3 &#9633;</kbd>sword</span><span><kbd>4 &#9651;</kbd>slide</span><span><kbd>L1</kbd>medkit</span><span><kbd>R1</kbd>skill</span><span><kbd>Start</kbd>pause</span></div>
       <div class="best" id="best"></div>
@@ -143,8 +143,11 @@
   <div id="hudEdit"><b id="heName">Tap a control, then drag it</b>
     <button data-h="dec">Smaller</button><button data-h="inc">Bigger</button><button data-h="od">Fade</button><button data-h="ou">Solid</button>
     <button data-h="stick" id="heStick">Stick</button><button data-h="reset">Reset</button><button class="cta" data-h="done">Done</button></div>
-  <section class="screen modal" id="coop"><div class="mbox"><h2>Co-op</h2><p class="sub">2 to 4 players on the same Wi-Fi. One of you hosts, the others join with a one-time code. Bigger maps, many more enemies, and you can revive each other.</p>
-    <div class="btns"><button class="cta" id="coopHost">Host a game</button><button class="ghostbtn" id="coopJoin">Join a game</button></div>
+  <section class="screen modal" id="coop"><div class="mbox"><h2>Multiplayer</h2>
+    <p class="sub"><b>Online</b> (needs internet)</p>
+    <div class="btns"><button class="cta" id="quick">Quick match</button><button class="ghostbtn" id="coopHost">Create room</button><button class="ghostbtn" id="coopJoin">Enter room code</button></div>
+    <p class="sub"><b>Offline</b>: connect to one phone's hotspot or the same Wi-Fi, then scan</p>
+    <div class="btns"><button class="cta" id="offHost">Host nearby</button><button class="ghostbtn" id="offJoin">Join nearby</button></div>
     <div class="btns small"><button class="linkbtn" id="coopBack">Back</button></div><p class="sub dim" id="coopNote"></p></div></section>
   <section class="screen modal" id="lobby"><div class="mbox wide" id="lbBox"></div></section>
   <section class="screen modal" id="story"><div class="mbox"><h2 id="stTitle"></h2><p class="sub pre" id="stText"></p><div class="btns"><button class="cta" id="stGo">Begin</button></div></div></section>

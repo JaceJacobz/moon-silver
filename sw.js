@@ -1,6 +1,6 @@
 /* Moonsilver: offline cache. After one online visit the game (engine, fonts, models, scanner) runs with no internet. */
-const VERSION='son-v3';
-const CORE=['./','./index.html','./manifest.webmanifest','./style.css','./pwa.js','./qr.js','./boot.js','./main.js','./icon-192.png','./icon-512.png'];
+const VERSION='son-v6';
+const CORE=['./','./index.html','./manifest.webmanifest','./style.css','./pwa.js','./qr.js','./boot.js','./main.js','./icon-192.png','./icon-512.png','./icon-maskable-512.png'];
 const LOCAL_LIBS=[   // present when the game is published with the GitHub Action; skipped quietly otherwise
   './lib/three/build/three.module.js','./lib/peerjs.min.js','./lib/jsQR.js',
   './lib/three/examples/jsm/postprocessing/EffectComposer.js','./lib/three/examples/jsm/postprocessing/RenderPass.js',
@@ -46,6 +46,10 @@ self.addEventListener('fetch',e=>{
     if(isPage){                                       // pages: network first so updates arrive, saved copy when offline
       try{const r=await fetch(req);if(r&&r.ok)c.put('./index.html',r.clone());return r}
       catch(_){return (await c.match(req))||(await c.match('./index.html'))||(await c.match('./'))||Response.error()}
+    }
+    if(same&&/\.(js|css)$/.test(url.pathname)&&!url.pathname.includes('/lib/')){   // game code: newest first, so it matches the page
+      try{const r=await fetch(req,{cache:'no-cache'});if(r&&r.ok){c.put(req,r.clone());return r}}catch(_){}
+      return (await c.match(req))||Response.error();
     }
     const hit=await c.match(req);
     if(same){                                         // your own files: show the saved copy now, refresh it in the background
