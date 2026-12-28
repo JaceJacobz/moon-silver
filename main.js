@@ -186,7 +186,7 @@ canvas.addEventListener('webglcontextrestored',()=>{
 },false);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.35;
+renderer.toneMappingExposure=1.02;
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 
@@ -204,7 +204,7 @@ if(FX){
     scene.environmentIntensity=.42;
     composer=new FX.EffectComposer(renderer);
     composer.addPass(new FX.RenderPass(scene,camera));
-    bloomPass=new FX.UnrealBloomPass(new THREE.Vector2(256,256),.62,.65,.78);
+    bloomPass=new FX.UnrealBloomPass(new THREE.Vector2(256,256),.34,.45,.9);
     composer.addPass(bloomPass);
     composer.addPass(new FX.OutputPass());
     fxaaPass=new FX.ShaderPass(FX.FXAAShader);
@@ -505,7 +505,10 @@ function drawYellowBricks(){
   return c;
 }
 const T_YB=texFrom(drawYellowBricks());T_YB.wrapS=T_YB.wrapT=THREE.RepeatWrapping;
-const MAT_YB=new THREE.MeshStandardMaterial({map:T_YB,emissiveMap:T_YB,emissive:0xffffff,emissiveIntensity:.32,roughness:.7,metalness:.05});
+const MAT_YB=new THREE.MeshStandardMaterial({map:T_YB,emissiveMap:T_YB,emissive:0xffffff,emissiveIntensity:.1,roughness:.92,metalness:.02});
+MAT_YB.onBeforeCompile=sh=>{const tone='dot(diffuseColor.rgb,vec3(.3,.6,.1))';
+  sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb=vec3(.11,.17,.32)*'+tone+';')
+    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance=diffuseColor.rgb*.07;')};
 
 /* ---------------------------------------------------------------------
    THE DUNGEON — every descent has its own map: rooms, corridors, loops
@@ -795,6 +798,14 @@ MAT.wall.onBeforeCompile=sh=>{
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;')
     .replace('#include <begin_vertex>','#include <begin_vertex>\nvWP=(modelMatrix*vec4(position,1.0)).xyz;');
   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec2 uCam;uniform vec2 uEnd;varying vec3 vWP;')
+    .replace('#include <map_fragment>',`#include <map_fragment>
+    {vec2 cell=floor((vWP.xz+9.)/18.);float h=fract(sin(dot(cell,vec2(12.9898,78.233)))*43758.5453);
+     vec3 tint=h<.25?vec3(.72,.82,1.12):h<.5?vec3(1.1,.9,.78):h<.75?vec3(.78,1.,.9):vec3(.95,.84,1.08);
+     diffuseColor.rgb*=tint;
+     float patchy=sin(vWP.x*.71+sin(vWP.z*.43)*2.)*sin(vWP.z*.67+vWP.y*.9);
+     diffuseColor.rgb*=.86+.22*patchy;
+     float moss=(1.-smoothstep(.2,2.2,vWP.y+patchy*.8));
+     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.5,.85,.55),moss);}`)
     .replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
     {vec2 wp=vWP.xz;vec2 ab=uEnd-uCam;float L=max(dot(ab,ab),.0001);float tt=clamp(dot(wp-uCam,ab)/L,0.,1.);
      float dd=length(wp-(uCam+ab*tt));float kk=1.-smoothstep(1.9,3.2,dd);
@@ -876,7 +887,7 @@ function buildWorld(li){
   FT.tele=[];FT.vent=[];FT.gate=[];FT.crumble=[];FT.belt=[];FT.secret=[];
   const m=(NET.started&&NET.mode!=='dm'?MPMAP:MAPS)[li];
   const RINGMODE=NET.started&&NET.mode==='dm';
-  LAY=RINGMODE?ringLayout():genLayout(m,DAILY&&!NET.started?DAILY:m.seed);const RING=!!LAY.ring;GW=LAY.GW;GH=LAY.GH;rooms=LAY.rooms;dyn=new Uint8Array(GW*GH);
+  LAY=RINGMODE?ringLayout():genLayout(m,NET.started?m.seed:DAILY||RUNSEED||m.seed);const RING=!!LAY.ring;GW=LAY.GW;GH=LAY.GH;rooms=LAY.rooms;dyn=new Uint8Array(GW*GH);
   const sr=rooms[LAY.S];
   OX=((sr.x0+sr.x1+1)/2)*G;OZ=10-((sr.y0+sr.y1+1)/2)*G;       // start room centre sits at world (0,10)
   const WR=mulberry(m.seed*31+7),wr=(a,b)=>a+WR()*(b-a);
@@ -977,7 +988,7 @@ function buildWorld(li){
   }
   /* ---------- the yellow brick road marks the plain way to the Great Mirror ---------- */
   if(!RING){
-    const P=[],N=[],U=[],W=3.2,pts=[];
+    const P=[],N=[],U=[],W=2.2,pts=[];
     const rs=LAY.main.rooms;
     for(let i=0;i<rs.length;i++){
       const A=rooms[rs[i]];pts.push([A.wx,A.wz]);
@@ -1170,8 +1181,8 @@ const key=new THREE.DirectionalLight(0xb4c6f5,2.3);key.castShadow=true;
 key.shadow.camera.near=1;key.shadow.camera.far=60;key.shadow.camera.left=-20;key.shadow.camera.right=20;key.shadow.camera.top=20;key.shadow.camera.bottom=-20;
 key.shadow.camera.updateProjectionMatrix();key.shadow.bias=-.0005;key.shadow.normalBias=.04;scene.add(key);scene.add(key.target);
 const torchLights=[];
-for(let i=0;i<4;i++){const l=new THREE.PointLight(0xffa458,85,24,2);scene.add(l);torchLights.push({l,base:85,tx:0,ty:3,tz:0})}
-const heroLight=new THREE.PointLight(0x8fd3ff,22,10,2);scene.add(heroLight);
+for(let i=0;i<4;i++){const l=new THREE.PointLight(0xffa458,46,22,2);scene.add(l);torchLights.push({l,base:85,tx:0,ty:3,tz:0})}
+const heroLight=new THREE.PointLight(0x8fd3ff,12,10,2);scene.add(heroLight);
 const rim=new THREE.DirectionalLight(0x7aa0ff,1.25);scene.add(rim);scene.add(rim.target);
 const focus=new V3(0,0,6);
 let lightClock=0;
@@ -1371,19 +1382,29 @@ function guardFor(shape){
   else if(shape==='serrated')g=new THREE.BoxGeometry(.36,.03,.05);
   return _guardCache[shape]=g;
 }
-const GS={
-  torso:new THREE.CapsuleGeometry(.17,.26,6,20),sph:new THREE.SphereGeometry(1,22,16),box:new THREE.BoxGeometry(1,1,1),tor:new THREE.TorusGeometry(.105,.016,8,20),
-  upper:new THREE.CapsuleGeometry(.055,.2,5,14),fore:new THREE.CapsuleGeometry(.05,.18,5,14),fist:new THREE.SphereGeometry(.052,14,10),
-  thigh:new THREE.CapsuleGeometry(.075,.3,5,14),shin:new THREE.CapsuleGeometry(.062,.3,5,14),
+function rbox(w=1,h=1,d=1){const g=new THREE.BoxGeometry(1,1,1,6,6,6),p=g.attributes.position,n=g.attributes.normal,v=new V3(),c=new V3(),R=.24,k=.5-R;
+  for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);c.set(clamp(v.x,-k,k),clamp(v.y,-k,k),clamp(v.z,-k,k));v.sub(c).normalize();n.setXYZ(i,v.x,v.y,v.z);v.multiplyScalar(R).add(c);p.setXYZ(i,v.x,v.y,v.z)}
+  return g.scale(w,h,d)}
+const lathe=(pts,depth=1)=>{const g=new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(p=>new THREE.Vector2(p[0],p[1]))).getPoints(36),28);g.scale(1,1,depth);g.computeVertexNormals();return g};
+function headGeo(){const g=new THREE.SphereGeometry(1,32,24),p=g.attributes.position;
+  for(let i=0;i<p.count;i++){const y=p.getY(i);if(y<0){const k=1-.34*y*y;p.setX(i,p.getX(i)*k);p.setZ(i,p.getZ(i)*(p.getZ(i)>0?1-.08*y*y:k))}}
+  g.computeVertexNormals();return g}
+const GS={head:headGeo(),
+  torso:lathe([[.001,-.3],[.12,-.27],[.128,-.14],[.142,0],[.182,.13],[.19,.2],[.15,.27],[.07,.31],[.001,.32]],.92),sph:new THREE.SphereGeometry(1,22,16),box:rbox(),tor:new THREE.TorusGeometry(.105,.016,8,20),
+  upper:lathe([[.001,-.16],[.042,-.14],[.052,-.05],[.069,.05],[.064,.12],[.001,.165]]),fore:lathe([[.001,-.15],[.032,-.135],[.038,-.08],[.059,.04],[.052,.11],[.001,.145]]),fist:new THREE.SphereGeometry(.052,14,10),
+  thigh:lathe([[.001,-.23],[.055,-.21],[.064,-.1],[.092,.07],[.09,.18],[.001,.235]]),shin:lathe([[.001,-.22],[.04,-.2],[.044,-.1],[.073,.07],[.06,.17],[.001,.215]]),
   capeA:new THREE.BoxGeometry(.4,.5,.03),capeB:new THREE.BoxGeometry(.44,.5,.03),
   grip:new THREE.CylinderGeometry(.02,.02,.26,6),guard:new THREE.BoxGeometry(.3,.04,.06),
   shard:new THREE.OctahedronGeometry(.11),
 };
+for(const [g,a,b] of [[GS.capeA,.62,.9],[GS.capeB,.9,1.18]]){const p=g.attributes.position;for(let i=0;i<p.count;i++)p.setX(i,p.getX(i)*(p.getY(i)>0?a:b));g.computeVertexNormals()}   // capes flare instead of hanging as slabs
 GS.cap=new THREE.CapsuleGeometry(.05,.22,3,8);GS.horn=new THREE.ConeGeometry(.045,.32,6);GS.horn.translate(0,.16,0);GS.wing=new THREE.BoxGeometry(.9,.7,.015);
 const ringGeo=new THREE.PlaneGeometry(2.6,2.6);ringGeo.rotateX(-Math.PI/2);
 
 function makeRig(st){
-  const root=new THREE.Group(),body=new THREE.Group();root.add(body);
+  const root=new THREE.Group(),body=new THREE.Group();const sway=new THREE.Group();root.add(sway);sway.add(body);
+  const phase=Math.random()*6.3;
+  const breathe=()=>{const t=performance.now()/1000+phase,b=Math.sin(t*2.4);sway.scale.set(1-b*.008,1+b*.016,1-b*.008);sway.rotation.z=Math.sin(t*1.2)*.018};
   const mats=[];
   const mkMat=(color,o={})=>{
     const m=new THREE.MeshStandardMaterial(Object.assign({color,roughness:.7,metalness:.1},o));
@@ -1394,7 +1415,7 @@ function makeRig(st){
         cape=mkMat(st.cape,{roughness:.95,side:THREE.DoubleSide});
   const leather=st.gow?mkMat('#3a2a1e',{roughness:.78,bumpMap:T.leatherB,bumpScale:1.2}):null,gold=st.gow?mkMat('#b28a3c',{roughness:.32,metalness:.85}):null;
   const M=(geo,mat,parent,x=0,y=0,z=0,sx=1,sy=1,sz=1,cast=false)=>{
-    const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=cast;m.receiveShadow=true;parent.add(m);return m};
+    const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=cast;m.receiveShadow=true;m.onBeforeRender=breathe;parent.add(m);return m};
   const J=(parent,x,y,z,order)=>{const g=new THREE.Group();g.position.set(x,y,z);if(order)g.rotation.order=order;parent.add(g);return g};
 
   const bk=st.bulk||1,pd=st.pd||1;
@@ -1420,7 +1441,7 @@ function makeRig(st){
     if(!st.fem)for(const s of[-1,1]){M(GS.box,leather,hips,s*.14,-.1,.1,.11,.26,.03);M(GS.box,armor,hips,s*.14,-.07,.117,.09,.1,.015)}
   }
   const head=J(chest,0,.55,0,'YXZ');
-  const skinM=mkMat(st.skin,st.gow?{roughness:.5,metalness:0,bumpMap:T.skinB,bumpScale:.9,emissive:0x2a0e06,emissiveIntensity:.1}:{roughness:.6,metalness:0});M(GS.sph,skinM,head,0,.16,0,.125,.145,.13,true);M(GS.box,skinM,chest,0,.5,0,.07*bk,.1,.07*bk);M(GS.box,skinM,head,0,.15,.13,.025,.05,.03);M(GS.box,dark,head,0,.2,.12,.15,.018,.03);
+  const skinM=mkMat(st.skin,st.gow?{roughness:.5,metalness:0,bumpMap:T.skinB,bumpScale:.9,emissive:0x2a0e06,emissiveIntensity:.1}:{roughness:.6,metalness:0});M(GS.head,skinM,head,0,.16,0,.122,.148,.128,true);M(GS.box,skinM,chest,0,.5,0,.07*bk,.1,.07*bk);M(GS.box,skinM,head,0,.15,.13,.025,.05,.03);M(GS.box,dark,head,0,.2,.12,.15,.018,.03);
   const hair=[];
   if(!st.fem&&!st.gow){M(GS.sph,hood,head,0,.185,-.025,.158,.165,.16,true);M(GS.sph,dark,head,0,.16,.07,.1,.11,.08)}
   else{
@@ -1477,7 +1498,7 @@ function makeRig(st){
     if(st.gow){M(GS.sph,armor,sh,0,.0,0,.13*pd,.075*pd,.13*pd,true);const rim=new THREE.Mesh(GS.tor,armor);rim.position.set(0,-.035,0);rim.rotation.x=Math.PI/2;rim.scale.setScalar(pd*1.12);sh.add(rim);M(GS.box,leather,sh,0,-.2,0,.15*bk,.04,.15*bk)}
     M(GS.upper,st.bareArms?skinM:cloth,sh,0,-.17,0,bk,1,bk,true);
     const el=J(sh,0,-.32,0,'XZY');
-    M(GS.fore,armor,el,0,-.15,0,bk*1.1,1,bk*1.1,true);
+    M(GS.fore,armor,el,0,-.15,0,bk*1.1,1,bk*1.1,true);M(GS.sph,armor,el,0,0,0,.05*bk,.05,.05*bk);M(GS.sph,cloth,sh,0,-.01,0,.082*bk,.078,.082*bk,true);
     if(st.gow){M(GS.box,leather,el,0,-.05,0,.15*bk,.05,.15*bk);M(GS.box,leather,el,0,-.27,0,.12*bk,.06,.12*bk);M(GS.box,gold,el,0,-.16,.058*bk,.04,.05,.012)}
     const hd=J(el,0,-.3,0,'XYZ');
     M(GS.fist,dark,hd,0,0,0,bk,bk,bk);
@@ -1488,7 +1509,7 @@ function makeRig(st){
     const lg=J(hips,s*.1,-.05,0,'XZY');
     M(GS.thigh,cloth,lg,0,-.2,0,bk,1,bk,true);
     const kn=J(lg,0,-.42,0,'XYZ');
-    M(GS.shin,dark,kn,0,-.2,0,bk,1,bk,true);
+    M(GS.shin,dark,kn,0,-.2,0,bk,1,bk,true);M(GS.sph,dark,kn,0,0,0,.064*bk,.064,.064*bk);M(GS.sph,cloth,lg,0,0,0,.088*bk,.085,.088*bk);
     if(st.gow){M(GS.sph,dark,kn,0,-.1,-.035,.058*bk,.1,.065*bk);M(GS.box,armor,kn,0,-.2,.045,.1*bk,.3,.09*bk);M(GS.sph,armor,kn,0,.02,.04,.075*bk,.06*bk,.06*bk);M(GS.box,leather,kn,0,-.35,0,.13*bk,.04,.13*bk);M(GS.box,leather,lg,0,-.25,0,.18*bk,.04,.18*bk)}
     const an=J(kn,0,-.43,0,'XYZ');
     M(GS.box,armor,an,0,-.04,.05,.12*bk,.09,.27);
@@ -1540,10 +1561,18 @@ function makeRig(st){
   const guardMat=new THREE.MeshStandardMaterial({color:st.blade==='bronze'?0x8a6030:st.blade==='dragon'||st.blade==='fire'?0x4a1510:st.blade==='crystal'?0x6a4a9a:(st.blade==='steel'&&st.hero)?0xc7a85a:0x2a2438,metalness:.85,roughness:.35});
   const gd=new THREE.Mesh(guardFor(st.shape),guardMat);gd.position.y=.1;sword.add(gd);
   const gp=new THREE.Mesh(GS.grip,mkMat(st.blade==='dragon'?'#3a1010':st.blade==='crystal'?'#2a1a40':'#241a14',{roughness:.9}));gp.position.y=-.03;sword.add(gp);
+  if(st.shape==='spear'||st.shape==='hammer'||st.shape==='bow'){
+    bl.visible=gd.visible=false;
+    const add=(geo,mat,x,y,rz=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,0);m.rotation.z=rz;sword.add(m)};
+    if(st.shape==='spear'){add(new THREE.CylinderGeometry(.028,.028,1.9,8),guardMat,0,.3);add(new THREE.ConeGeometry(.09,.36,6),bladeMat,0,1.4)}
+    else if(st.shape==='hammer'){add(new THREE.CylinderGeometry(.04,.04,1.1,8),guardMat,0,.45);add(new THREE.BoxGeometry(.62,.32,.32),bladeMat,0,1.05)}
+    else{for(const s of[-1,1]){const m=new THREE.Mesh(new THREE.CylinderGeometry(.018,.038,.66,6),bladeMat);m.position.set(0,s*.29,-.12);m.rotation.x=-s*.4;sword.add(m)}
+      const str=new THREE.Mesh(new THREE.CylinderGeometry(.005,.005,1.16,4),guardMat);str.position.set(0,0,-.25);sword.add(str)}
+  }
   const swordLen=st.sword||(st.blade==='heavy'?1.35:st.blade==='mirror'?1.25:1);
   sword.scale.setScalar(swordLen);
   sword.rotation.x=Math.PI/2;
-  arms[0].hd.add(sword);
+  arms[st.shape==='bow'?1:0].hd.add(sword);
   const tip=new THREE.Object3D();tip.position.set(0,.12+.95,0);sword.add(tip);
   const mid=new THREE.Object3D();mid.position.set(0,.12+.22,0);sword.add(mid);
 
@@ -1671,7 +1700,7 @@ function animateFighterBase(f,dt,dead=false){
   f.time+=dt;
   // blend inputs
   f.run=damp(f.run,clamp(f.spd/7,0,1),12,dt);
-  f.air=damp(f.air,f.y>.1?1:0,14,dt);
+  f.air=damp(f.air,f.y-groundAt(f.pos.x,f.pos.z,f.y)>.1?1:0,14,dt);
   f.dashK=damp(f.dashK,f.dashing?1:0,18,dt);
   f.slideK=damp(f.slideK||0,(f.sliding&&!f.dead)?1:0,f.sliding?15:9,dt);   // never stack the slide tilt on a death fall
   f.hurtK=Math.max(0,(f.hurtK||0)-dt*4.2);
@@ -1695,6 +1724,17 @@ function animateFighterBase(f,dt,dead=false){
   if(f.slideK>.01){const k=eIO(f.slideK<1?f.slideK:1);for(let i=0;i<NJ;i++)pl[i]+=(SLIDEP[i]-pl[i])*k}
   // being hit: a quick flinch in the locomotion pose (attack poses keep playing, you stay in control)
   if(f.hurtK>.01&&f.slideK<.5){const k=Math.min(1,f.hurtK)*.8*(1-f.slideK*2);for(let i=0;i<NJ;i++)pl[i]+=(HURT[i]-pl[i])*k}
+  const kind=f.sw&&f.sw.kind;
+  if(kind){
+    const set=(o,k)=>{for(const i in o)pl[i]+=(o[i]-pl[i])*k},calm=(1-f.air)*(1-f.dashK)*(1-(f.slideK||0));
+    if(kind==='spear')set({9:-.35,10:.12,12:-1.25,13:1.35,15:-1.05,16:-.28,18:-.75,5:-.3,8:.28},calm);
+    if(kind==='hammer')set({9:-.75,10:.18,12:-1.95,13:.15,15:-.7,16:-.3,18:-1.15,4:-.08},calm);
+    if(kind==='bow'){
+      f.shotK=Math.max(0,(f.shotK||0)-dt*5);f.aimK=damp(f.aimK||0,(bowHeld&&f===P)||f.shotK>0?1:0,14,dt);
+      set({15:-.35,16:.18,18:-.35,9:.05,10:.2,12:-.35},calm);
+      set({15:-1.55,16:-.05,18:-.04,9:-1.45+f.shotK*.25,10:.45+f.shotK*.35,12:-2.25+f.shotK*.5,5:-.45,8:.42,4:-.04-f.shotK*.12},f.aimK);
+    }
+  }
   // action pose
   let out=pl;
   if(f.act){
@@ -1702,19 +1742,21 @@ function animateFighterBase(f,dt,dead=false){
     const u=a.t/a.dur;
     samplePose(a.keys,Math.min(u,1),f.pa);
     out=f.pa;
+    if(kind==='spear'){out[15]=out[9]*.85;out[16]=-.3;out[18]=-.55}             // second hand stays on the shaft
+    if(kind==='hammer'){out[15]=out[9];out[16]=-.32;out[18]=out[12]-.15}
   }
   // crossfade from last frame's pose at every transition
   const pose=f.pose;
-  if(f.snapW>0){
-    f.snapW=Math.max(0,f.snapW-dt/f.snapDur);
-    const w=eIO(f.snapW);
-    for(let i=0;i<NJ;i++)pose[i]=out[i]+(f.snap[i]-out[i])*w;
-  }else for(let i=0;i<NJ;i++)pose[i]=out[i];
+  const ease=1-Math.exp(-(f.act?34:18)*dt);
+  let w=0;if(f.snapW>0){f.snapW=Math.max(0,f.snapW-dt/f.snapDur);w=eIO(f.snapW)}
+  for(let i=0;i<NJ;i++)pose[i]+=(out[i]+(f.snap[i]-out[i])*w-pose[i])*ease;
+  {const turn=Math.atan2(Math.sin(f.yaw-(f.lastYaw??f.yaw)),Math.cos(f.yaw-(f.lastYaw??f.yaw)))/Math.max(dt,.008);f.lastYaw=f.yaw;
+   f.lean=damp(f.lean||0,clamp(-turn*.035,-.22,.22)*f.run,8,dt)}
   // root transform
   r.root.position.set(f.pos.x,f.y,f.pos.z);
   r.root.rotation.y=f.yaw+(f.slideYaw||0);
   {const s0=f.scale*f.grow,sq=f.hitSq||0;if(sq>.002)r.root.scale.set(s0*(1+sq*.5),s0*(1-sq),s0*(1+sq*.5));else r.root.scale.setScalar(s0)}
-  r.body.rotation.x=-f.fall*1.5;r.body.position.y=f.fall*.16;
+  r.body.rotation.x=-f.fall*1.5;r.body.rotation.z=f.lean||0;r.body.position.y=f.fall*.16;
   {
     // the slide lives here (not after the fact) so the skinned model picks it up in modelRetarget
     const k=f.slideK||0;
@@ -1887,6 +1929,7 @@ function groundAt(x,z,y){
   for(const o of obstacles)if(Math.abs(x-o.x)<o.hw+.05&&Math.abs(z-o.z)<o.hd+.05&&y>=o.h-.35&&o.h>g)g=o.h;
   return g;
 }
+const onFloor=f=>f.y-groundAt(f.pos.x,f.pos.z,f.y)<=.06&&(f.vy||0)<=.01;
 function holdAct(f,dt){if(f.act)f.act.t=Math.min(f.act.t+dt,f.act.dur*.999)}
 function turnToward(f,target,maxStep){const d=angDiff(f.yaw,target);f.yaw+=clamp(d,-maxStep,maxStep)}
 function floater(x,y,z,txt,color,size=1){floaters.push({x,y,z,txt,color,size,t:0,life:.9,vx:rnd(-.6,.6)})}
@@ -1937,7 +1980,7 @@ const OUTFITS=[
 const outfitIdx=i=>{const o=(save.outfits||{})[AV[i].id]|0;return o>=0&&o<OUTFITS.length?o:0};
 const outfitOver=i=>(OUTFITS[outfitIdx(i)]||OUTFITS[0]).over;
 /* ---- swords: picked separately from the character ---- */
-const SWORDS=[
+const SWORD_LIST=[
   {id:'mirage',name:"Lanternsteel",desc:"Clean blue steel from the first forge. Balanced cuts, the all-rounder.",
    blade:'steel',bladeEm:0x5ab4ff,sword:1,glow:0x8fd3ff,
    swordDmg:1,swordAtk:1,swordReach:1,swordCrit:0},
@@ -1969,6 +2012,14 @@ const SWORDS=[
    blade:'bronze',shape:'scimitar',bladeEm:0xffd36b,sword:1.1,glow:0xffd36b,
    swordDmg:1.12,swordAtk:.95,swordReach:1.08,swordCrit:.08},
 ];
+const SWORDS=SWORD_LIST.concat([
+  {id:'spear',cost:150,need:1,name:"Moonpike",desc:"A long thrusting spear. Keeps enemies away, but only hits what is in front.",kind:'spear',shape:'spear',blade:'steel',bladeEm:0x9be0ff,sword:1,glow:0x9be0ff,swordDmg:1,swordAtk:1.05,swordReach:1.6,swordCrit:.05},
+  {id:'hammer',cost:350,need:3,name:"Gravebell",desc:"A slow, huge war hammer. Wide swings that throw foes back and leave them dazed.",kind:'hammer',shape:'hammer',blade:'bronze',bladeEm:0xffa24a,sword:1,glow:0xffa24a,swordDmg:1.7,swordAtk:1.5,swordReach:1.05,swordCrit:0},
+  {id:'bow',cost:750,need:5,name:"Starfall Bow",desc:"Hold Sword to fire a stream of moon arrows with auto-aim. Light damage per arrow.",kind:'bow',shape:'bow',blade:'steel',bladeEm:0xc9f0ff,sword:1,glow:0xc9f0ff,swordDmg:.42,swordAtk:1,swordReach:1,swordCrit:.06},
+]);
+{const price={viper:[80,1],kitsune:[250,2],moon:[500,4],night:[1400,7]};
+  for(const w of SWORDS){if(price[w.id])[w.cost,w.need]=price[w.id];if(['bulwark','drake','ember','void','dune'].includes(w.id))w.gone=true}}
+
 
 /* ---- boons: picked between fights, kept for the whole run ---- */
 const BOONS={
@@ -2066,7 +2117,7 @@ function onKill(e,o){
 function moonTick(dt){
   if(lastChain>=10&&!combo){toast('Chain of '+lastChain+' lost','#ff8aa0');Snd.play('hurt')}
   lastChain=combo;Music.rate(1+Math.min(combo,30)*.004);
-  heroLight.intensity=22+Math.min(combo,30)*1.2;
+  heroLight.intensity=12+Math.min(combo,30)*.9;
   hemi.intensity=hemiBase+Math.min(encIdx,8)*.1;
   for(let i=wisps.length-1;i>=0;i--){const w=wisps[i];w.t+=dt;const k=1-Math.exp(-w.t*w.t*8*dt);
     w.x=lerp(w.x,P.pos.x,k);w.z=lerp(w.z,P.pos.z,k);w.y=lerp(w.y,1.2,k)+(w.t<.4?dt*3:0);
@@ -2079,18 +2130,219 @@ function moonTick(dt){
     seals={at,order,step:0,t:0,on:-1,beat:-1};toast('Moon Seals: step on them in the order they flash','#ffe39a')}}
   if(!seals)return;
   seals.t+=dt;const beat=Math.floor(seals.t/.6);
+  if(!seals.m)seals.m=seals.at.map(p=>{const m=new THREE.Mesh(new THREE.CircleGeometry(.95,32),new THREE.MeshBasicMaterial({color:0x4a7ad0,transparent:true,opacity:.55,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.set(p.x,.09,p.z);scene.add(m);return m});
+  seals.m.forEach((m,i)=>{const lit=i===seals.order[beat%5],done=seals.order.indexOf(i)<seals.step;m.material.color.setHex(lit?0xffd86a:done?0x5fe0a0:0x4a7ad0);m.material.opacity=lit?.95:.55});
   if(beat!==seals.beat){seals.beat=beat;const p=seals.at[seals.order[beat%5]];
     for(const q of seals.at)ringFx(q.x,q.z,.8,.9,.7,0x4a6a99,.7);
     if(p)ringFx(p.x,p.z,.1,1.2,.5,0xffe39a,1)}
   const on=seals.at.findIndex(p=>Math.hypot(p.x-P.pos.x,p.z-P.pos.z)<1);
   if(on>=0&&on!==seals.on){
     if(on===seals.order[seals.step]){seals.step++;Snd.play('pickup');
-      if(seals.step===3){earnCoins(60,P.pos.x,P.pos.z);P.hp=P.maxHp;toast('Tomb treasure claimed','#ffe39a');seals=null;return}}
+      if(seals.step===3){earnCoins(30,P.pos.x,P.pos.z);P.hp=P.maxHp;toast('Tomb treasure claimed','#ffe39a');dropSeals();return}}
     else{seals.step=0;hurtPlayer(12);toast('A trap! Watch the order again','#ff8aa0')}}
   seals.on=on;
 }
+const arrows=[];let bowHeld=false,bowCD=0;
+/* ---- replays: a fresh layout, a night twist and two contracts once a level has been beaten ---- */
+let RUNSEED=0,TWIST=0,contracts=[];
+const TWISTS=['',' Treasure Night: Moonsilver x1.5.',' Glass Moon: you hit 40% harder, and so do they.',' Wild Stone: the boulder rolls much faster.'];
+const CONTRACTS=[['reach a chain of 8',()=>maxCombo>=8],['take under 90 damage',()=>dmgTaken<90],['finish within 7 minutes',()=>runT<420],['make 3 perfect dodges',()=>perfects>=3],['reach a chain of 15',()=>maxCombo>=15]];
+function rollRun(li){
+  const replay=!NET.started&&!DAILY&&!!save.best[li];
+  RUNSEED=replay?1+Math.floor(Math.random()*2e9):0;TWIST=replay?1+Math.floor(Math.random()*3):0;
+  contracts=replay?CONTRACTS.slice().sort(()=>Math.random()-.5).slice(0,2):[];
+}
+function runBrief(){return contracts.length?TWISTS[TWIST]+' Contracts (+25 each): '+contracts.map(c=>c[0]).join('; ')+'.':''}
+function shootArrow(ax,az){
+  if(bowCD>0)return;bowCD=.24;P.shotK=1;
+  const c=hex(0xc9f0ff),m=new THREE.Mesh(new THREE.BoxGeometry(.07,.07,.9),new THREE.MeshBasicMaterial({color:0xc9f0ff}));
+  m.position.set(P.pos.x,P.y+1.25,P.pos.z);m.rotation.y=Math.atan2(ax,az);scene.add(m);
+  arrows.push({m,ax,az,life:.6,c});Snd.play('swing',false);
+}
+const xhair=document.createElement('div');xhair.id='xhair';$('app').appendChild(xhair);
+const _xv=new V3();
+function crossFoe(){          // the foe nearest the crosshair on screen, if one is close to it
+  let best=null,bd=.2;
+  const list=DM()?Object.values(NET.rp):enemies;
+  for(const e of list){if(e.state==='dead'||Math.hypot(e.pos.x-P.pos.x,e.pos.z-P.pos.z)>20)continue;
+    _xv.set(e.pos.x,(e.y||0)+1.1,e.pos.z).project(camera);if(_xv.z>1)continue;
+    const d=Math.hypot(_xv.x*camera.aspect,_xv.y);if(d<bd){bd=d;best=e}}
+  return best;
+}
+function bowTick(dt){
+  xhair.style.display=state==='play'?'':'none';
+  bowCD-=dt;const locked=crossFoe();xhair.classList.toggle('lock',!!locked);
+  if(P.sw&&P.sw.kind==='bow'&&bowHeld&&bowCD<=0&&P.stun<=0&&!P.dead&&!P.sliding&&P.dashT<=0){
+    camera.getWorldDirection(_xv);
+    let ax=locked?locked.pos.x-P.pos.x:camera.position.x+_xv.x*18-P.pos.x,az=locked?locked.pos.z-P.pos.z:camera.position.z+_xv.z*18-P.pos.z;
+    const l=Math.hypot(ax,az)||1;ax/=l;az/=l;P.yaw=P.yawT=Math.atan2(ax,az);camManual=Math.max(camManual,.6);
+    shootArrow(ax,az)}
+  for(let i=arrows.length-1;i>=0;i--){const a=arrows[i];a.life-=dt;let dead=a.life<=0;
+    for(let k=0;k<4&&!dead;k++){          // small steps so arrows never skip past a target
+      const p=a.m.position;p.x+=a.ax*dt*8;p.z+=a.az*dt*8;
+      const o={dx:a.ax,dz:a.az,kb:1.2,stun:.06},dmg=14*P.S.dmg;
+      if(blockedAt(p.x,p.z))dead=true;
+      else if(DM()){for(const v of Object.values(NET.rp))if(Math.hypot(v.pos.x-p.x,v.pos.z-p.z)<.9&&pvpHit(v,dmg,o)){dead=true;break}}
+      else{const e=enemies.find(n=>n.state!=='dead'&&Math.hypot(n.pos.x-p.x,n.pos.z-p.z)<.9);if(e){damageEnemy(e,dmg,o);dead=true}}
+    }
+    if(dead){sparks(a.m.position,0,0,6,0xc9f0ff,4,.1);scene.remove(a.m);a.m.geometry.dispose();a.m.material.dispose();arrows.splice(i,1)}
+  }
+}
+{const hold=v=>()=>{bowHeld=v};const b=$('bAtk');b.addEventListener('pointerdown',hold(true));
+  for(const n of ['pointerup','pointercancel','pointerleave'])b.addEventListener(n,hold(false));
+  addEventListener('keydown',e=>{if(e.code==='KeyJ')bowHeld=true});addEventListener('keyup',e=>{if(e.code==='KeyJ')bowHeld=false});addEventListener('blur',hold(false))}
+function dropSeals(){if(seals&&seals.m)for(const m of seals.m){scene.remove(m);m.geometry.dispose();m.material.dispose()}seals=null}
+/* level 1 landmarks and special rooms (solo) */
+let decor=null,rooms1=null;
+function buildDecor(){
+  if(decor){think=null;scene.remove(decor);decor.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});decor=null;rooms1=null}
+  if(NET.started)return;
+  const start=rooms[LAY.main.rooms[0]],skip=[start,rooms[LAY.main.rooms[1]],rooms[LAY.B]];
+  const free=rooms.filter(r=>!skip.includes(r)).sort((a,b)=>Math.hypot(a.wx-start.wx,a.wz-start.wz)-Math.hypot(b.wx-start.wx,b.wz-start.wz));
+  if(free.length<3)return;
+  if(RUNSEED)free.sort(()=>Math.random()-.5);decor=new THREE.Group();scene.add(decor);
+  const put=(geo,color,x,y,z,glow=0,parent=decor)=>{const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:glow,roughness:.8,flatShading:true}));m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m};
+  const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d),cyl=(a,b,h)=>new THREE.CylinderGeometry(a,b,h,9);
+  const [A,B,C]=free;buildThink(free);
+  // 1 moon pool under a dead tree: heals
+  put(cyl(2.3,2.5,.16),0x3f8fd8,A.wx,.1,A.wz,.55);
+  put(cyl(.18,.45,4),0x2a2430,A.wx+2.9,2,A.wz+1);
+  for(const [dx,y,a] of [[2.3,3.4,.9],[3.5,3.9,-.8],[2.6,4.3,.4]])put(cyl(.05,.12,1.7),0x2a2430,A.wx+dx,y,A.wz+1).rotation.z=a;
+  // 2 boulder run past a fallen statue
+  const rock=put(new THREE.IcosahedronGeometry(.95,1),0x8a7f76,B.wx,.95,B.wz);
+  put(box(1,3.2,.9),0x6f7688,B.wx-3.6,.55,B.wz+3.6).rotation.z=1.45;put(new THREE.DodecahedronGeometry(.6),0x6f7688,B.wx-1.4,.5,B.wz+3.9);
+  // 3 broken mirror and a lever that raises a treasure chest
+  for(const [dx,h,a] of [[-.9,3.4,.1],[.2,2.5,-.14],[1.1,1.6,.3]])put(box(.8,h,.12),0x9fd0ff,C.wx+dx,h/2,C.wz+3.8,.4).rotation.z=a;
+  const arm=put(box(.18,1.5,.18),0xffc35a,C.wx-3,.8,C.wz,.3);arm.rotation.z=.6;put(box(.8,.3,.8),0x444a5a,C.wx-3,.15,C.wz);
+  const chest=new THREE.Group();chest.position.set(C.wx+2.5,-1.2,C.wz);decor.add(chest);
+  put(box(1.3,.8,.9),0x7a4a22,0,.4,0,0,chest);put(box(1.36,.2,.96),0xffd86a,0,.88,0,.5,chest);
+  rooms1={A,B,C,rock,arm,chest,heal:40,pulled:false,paid:false,t:0,told:new Set()};
+}
+function decorTick(dt){
+  const d=rooms1;if(!d)return;d.t+=dt;
+  const near=(x,z,r)=>Math.hypot(P.pos.x-x,P.pos.z-z)<r;
+  for(const [r,text] of [[d.A,'Moon Pool: stand in the water to heal'],[d.B,'Boulder run: jump it or wait'],[d.C,'Broken Mirror: find the lever']])
+    if(!d.told.has(r)&&near(r.wx,r.wz,6)){d.told.add(r);toast(text,'#8fd3ff')}
+  if(d.heal>0&&P.hp<P.maxHp&&P.y<.3&&near(d.A.wx,d.A.wz,2.3)){const h=Math.min(d.heal,dt*9,P.maxHp-P.hp);P.hp+=h;d.heal-=h}
+  const x=d.B.wx+Math.sin(d.t*(TWIST===3?2.6:1.5))*4;d.rock.position.x=x;d.rock.rotation.z=-x/.95;
+  if(P.y<1.1&&near(x,d.B.wz,1.35))hurtPlayer(14);
+  if(!d.pulled&&near(d.C.wx-3,d.C.wz,1.3)){d.pulled=true;d.arm.rotation.z=-.6;Snd.play('pickup');toast('Something rises…','#ffe39a')}
+  if(d.pulled){d.chest.position.y=Math.min(0,d.chest.position.y+dt*.8);
+    if(!d.paid&&d.chest.position.y>=0&&near(d.chest.position.x,d.chest.position.z,1.5)){d.paid=true;earnCoins(25,P.pos.x,P.pos.z);toast('Treasure claimed','#ffe39a')}}
+}
+/* ---- thinking: trick enemies and puzzle rooms (solo) ---- */
+let think=null,foeN=0,hintT=0;
+const flat=(r,color,op,x,z)=>{const m=new THREE.Mesh(new THREE.CircleGeometry(r,32),new THREE.MeshBasicMaterial({color,transparent:true,opacity:op,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.set(x,.1,z);decor.add(m);return m};
+const inMoon=e=>think&&think.moon.some(p=>Math.hypot(e.pos.x-p[0],e.pos.z-p[1])<3);
+function hint(t){if(hintT<=0){hintT=4;toast(t,'#ffe39a')}}
+function tricked(e,o){          // true when the hit fails
+  if(!think)return false;
+  if(e.trick==='knight'&&!e.act&&o&&(o.dx*Math.sin(e.yaw)+o.dz*Math.cos(e.yaw))<-.35){hint('Mirror Knight: strike its back, or while it swings');Snd.play('select');return true}
+  if(e.trick==='shade'&&!inMoon(e)){hint('Shade: lure it into a circle of moonlight');return true}
+  return false;
+}
+/* finished-looking props for the puzzle rooms */
+const std=(color,o={})=>new THREE.MeshStandardMaterial(Object.assign({color,roughness:.55,metalness:.2},o));
+function prop(parent,geo,mat,x=0,y=0,z=0){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;parent.add(m);return m}
+const group=(x,z,parent=decor)=>{const g=new THREE.Group();g.position.set(x,0,z);parent.add(g);return g};
+function plinth(x,z,r){const g=group(x,z);prop(g,new THREE.CylinderGeometry(r,r*1.18,.22,16),std(0x565d72,{roughness:.9}),0,.11);prop(g,new THREE.TorusGeometry(r*.96,.035,8,32),std(0xc9a85a,{metalness:.8,roughness:.3}),0,.23).rotation.x=Math.PI/2;return g}
+function mirrorProp(x,z){
+  plinth(x,z,.85);const g=group(x,z),silver=std(0xb9c4d8,{metalness:.9,roughness:.25});
+  prop(g,new THREE.CircleGeometry(.72,48),std(0x9fc8ff,{metalness:1,roughness:.04,emissive:0x1d3f6e,side:THREE.DoubleSide}),0,1.25).scale.y=1.3;
+  prop(g,new THREE.TorusGeometry(.76,.09,12,48),silver,0,1.25).scale.y=1.3;
+  prop(g,new THREE.OctahedronGeometry(.14),std(0xffe39a,{emissive:0xffc35a,emissiveIntensity:.8}),0,2.36);
+  for(const s of[-1,1])prop(g,new THREE.CylinderGeometry(.05,.08,1.3,10),silver,s*.86,.85);
+  return g;
+}
+function beamProp(){const glow=(r,color,opacity)=>{const geo=new THREE.CylinderGeometry(r,r,1,12,1,true);geo.rotateX(Math.PI/2);return new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,transparent:true,opacity,blending:THREE.AdditiveBlending,depthWrite:false}))};
+  const m=glow(.035,0xe8f4ff,.9);m.add(glow(.14,0x5f9bff,.22));decor.add(m);return m}
+function leverProp(x,z,color){
+  const base=plinth(x,z,.5),g=group(x,z),gem=std(color,{emissive:color,emissiveIntensity:.7,roughness:.2});
+  prop(base,new THREE.BoxGeometry(.5,.3,.34),std(0x3b4152),0,.36);prop(base,new THREE.OctahedronGeometry(.15),gem,0,.38,-.22).scale.z=.35;   // carved symbol
+  prop(g,new THREE.CylinderGeometry(.045,.06,1,10),std(0x8a6a3a,{metalness:.7,roughness:.35}),0,.95);prop(g,new THREE.SphereGeometry(.14,16,12),gem,0,1.5);
+  return g;
+}
+function chestProp(x,z,color){
+  const g=group(x,z),wood=std(color,{roughness:.7}),gold=std(0xd9b45a,{metalness:.85,roughness:.3});
+  prop(g,new THREE.BoxGeometry(1.3,.6,.85),wood,0,.3);
+  const lid=group(0,0,g);lid.position.set(0,.6,-.425);
+  const top=prop(lid,new THREE.CylinderGeometry(.425,.425,1.3,20,1,false,0,Math.PI),wood,0,0,.425);top.rotation.z=Math.PI/2;
+  for(const bx of[-.5,.5]){prop(g,new THREE.BoxGeometry(.09,.63,.89),gold,bx,.31);const b=prop(lid,new THREE.TorusGeometry(.43,.035,8,24,Math.PI),gold,bx,0,.425);b.rotation.y=Math.PI/2}
+  prop(g,new THREE.BoxGeometry(.18,.22,.08),gold,0,.5,.45);
+  g.userData={lid,open:false};return g;
+}
+function solved(x,z,color){ringFx(x,z,.4,4,.8,color,1);for(let i=0;i<3;i++)sparks({x,y:.8+i*.5,z},0,0,14,color,5,.12);Snd.play('pickup')}
+function frameRoom(r,color){          // corner pillars, a back arch and two banners in the puzzle's colour
+  const stone=std(0x7b8299,{roughness:.92,metalness:.05}),trim=std(0xc9a85a,{metalness:.8,roughness:.3}),cloth=std(color,{roughness:.95,side:THREE.DoubleSide,emissive:color,emissiveIntensity:.12});
+  for(const sx of[-1,1])for(const sz of[-1,1]){const g=group(r.wx+sx*6,r.wz+sz*6);
+    prop(g,new THREE.BoxGeometry(1.2,.35,1.2),stone,0,.17);prop(g,new THREE.CylinderGeometry(.38,.46,4.4,12),stone,0,2.55);
+    prop(g,new THREE.BoxGeometry(1.1,.3,1.1),stone,0,4.9);prop(g,new THREE.TorusGeometry(.45,.05,8,24),trim,0,.6).rotation.x=Math.PI/2}
+  const a=group(r.wx,r.wz+6);
+  prop(a,new THREE.TorusGeometry(6,.3,10,48,Math.PI),stone,0,4.9).scale.y=.38;
+  prop(a,new THREE.OctahedronGeometry(.42),trim,0,7.2);
+  for(const s of[-1,1]){const b=group(s*3.4,0,a);
+    prop(b,new THREE.CylinderGeometry(.05,.05,1.5,8),trim,0,5.7).rotation.z=Math.PI/2;
+    prop(b,new THREE.PlaneGeometry(1.25,2.4),cloth,0,4.45);prop(b,new THREE.ConeGeometry(.62,.55,3),cloth,0,3.0).rotation.x=Math.PI;b.children[2].scale.z=.05;
+    prop(b,new THREE.CircleGeometry(.28,24),trim,0,4.65,-.02)}
+}
+function buildThink(free){
+  const g=(geo,color,x,y,z,glow=.3)=>{const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:glow,roughness:.6}));m.position.set(x,y,z);decor.add(m);return m};
+  const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
+  foeN=0;think={moon:rooms.filter(r=>r!==rooms[LAY.main.rooms[0]]).map(r=>{flat(3,0x8fb8ff,.2,r.wx-2,r.wz-2);const rim=new THREE.Mesh(new THREE.RingGeometry(2.82,3,48),new THREE.MeshBasicMaterial({color:0xcfe6ff,transparent:true,opacity:.75,depthWrite:false}));rim.rotation.x=-Math.PI/2;rim.position.set(r.wx-2,.12,r.wz-2);decor.add(rim);return [r.wx-2,r.wz-2]})};
+  const [,,,D,E,F]=free;[[D,0x274a8a],[E,0x8a3a2a],[F,0x2f6a48]].forEach(([r,c])=>r&&frameRoom(r,c));
+  if(D){          // mirror puzzle: turn each mirror until the moonbeam moves on
+    const pts=[[-5,-4],[-5,3],[3,3],[3,-3],[-1,-3]].map(([x,z])=>[D.wx+x,D.wz+z]);
+    g(new THREE.SphereGeometry(.24),0xcfe6ff,pts[0][0],1.2,pts[0][1],.35);
+    const mir=[1,2,3].map(i=>{const m=mirrorProp(pts[i][0],pts[i][1]);return {m,turn:1+Math.floor(Math.random()*3),on:false}});
+    const beam=[0,1,2,3].map(beamProp);plinth(pts[0][0],pts[0][1],.6);plinth(pts[4][0],pts[4][1],.7);
+    think.mir={D,pts,mir,beam,gem:g(new THREE.OctahedronGeometry(.6),0x445577,pts[4][0],1.2,pts[4][1]),done:false};
+  }
+  if(E){          // riddle: the carving gives the order
+    const names=['what burns','what guides sailors','what silver is named for'],col=[0xff8a3a,0xffffff,0x6fa8ff];
+    const order=[0,1,2].sort(()=>Math.random()-.5);
+    think.rid={E,order,step:0,on:-1,done:false,clue:'Carving: first '+names[order[0]]+', then '+names[order[1]]+', last '+names[order[2]],
+      lev:[0,1,2].map(i=>({x:E.wx-3+i*3,z:E.wz+3.5,m:leverProp(E.wx-3+i*3,E.wz+3.5,col[i])}))};
+  }
+  if(F)think.pick={F,done:false,a:chestProp(F.wx-2.5,F.wz,0x2f7a50),b:chestProp(F.wx+2.5,F.wz,0x8a4a22)};
+}
+function thinkTick(dt){
+  const t=think;if(!t)return;hintT-=dt;
+  const near=(x,z,r)=>Math.hypot(P.pos.x-x,P.pos.z-z)<r;
+  for(const e of enemies){
+    if(e.trick===undefined&&e.state==='live'){const k=++foeN%4;e.trick=e.maxHp<250&&k===2?'knight':e.maxHp<250&&k===0?'shade':'';
+      if(e.trick){const m=new THREE.Mesh(e.trick==='knight'?new THREE.CircleGeometry(.42,20):new THREE.TorusGeometry(.5,.06,8,24),new THREE.MeshBasicMaterial({color:e.trick==='knight'?0xcfe6ff:0x8a4cff,side:THREE.DoubleSide}));
+        if(e.trick==='knight')m.position.set(0,1.15,.55);else{m.position.y=2.35;m.rotation.x=Math.PI/2}e.rig.root.add(m);e.mark=m}}
+    if(rooms1&&e.state==='live'&&Math.hypot(e.pos.x-rooms1.rock.position.x,e.pos.z-rooms1.B.wz)<1.4&&!(e.rockT>performance.now())){e.rockT=performance.now()+1500;const k=e.trick;e.trick='';damageEnemy(e,60,{dx:0,dz:0});e.trick=k}
+  }
+  const q=t.mir;
+  if(q){let lit=!0;
+    q.mir.forEach((v,i)=>{const p=q.pts[i+1],on=near(p[0],p[1],1.5);if(on&&!v.on&&!q.done){v.turn=(v.turn+1)%4;Snd.play('select')}v.on=on;
+      const a=q.pts[i+1],b=q.pts[i+2];v.aim=Math.atan2(b[0]-a[0],b[1]-a[1])+v.turn*Math.PI/2;v.m.rotation.y+=angDiff(v.m.rotation.y,v.aim)*(1-Math.exp(-10*dt))});
+    q.gem.rotation.y+=dt*(q.done?3:.7);
+    q.beam.forEach((m,i)=>{const a=q.pts[i];let b=q.pts[i+1];m.visible=lit;
+      if(i>0){const v=q.mir[i-1];if(v.turn){const an=v.aim;b=[a[0]+Math.sin(an)*1.6,a[1]+Math.cos(an)*1.6];if(lit){lit=!1}}}
+      m.position.set((a[0]+b[0])/2,1.2,(a[1]+b[1])/2);m.scale.z=Math.hypot(b[0]-a[0],b[1]-a[1]);m.rotation.y=Math.atan2(b[0]-a[0],b[1]-a[1])});
+    if(!q.done&&q.mir.every(v=>!v.turn)){q.done=true;solved(q.pts[4][0],q.pts[4][1],0xffe39a);q.gem.material.color.setHex(0xffe39a);q.gem.material.emissive.setHex(0xffe39a);earnCoins(40,P.pos.x,P.pos.z);toast('The moonlight seal breaks','#ffe39a')}
+    if(!q.told&&near(q.D.wx,q.D.wz,6)){q.told=1;toast('Guide the moonlight to the gem: step to a mirror to turn it','#8fd3ff')}
+  }
+  const r=t.rid;
+  if(r&&!r.done){
+    if(!r.told&&near(r.E.wx,r.E.wz,6)){r.told=1;toast(r.clue,'#ffe39a')}
+    const on=r.lev.findIndex(l=>near(l.x,l.z,1));
+    if(on>=0&&on!==r.on){if(on===r.order[r.step]){r.step++;r.lev[on].m.rotation.z=.7;Snd.play('pickup');if(r.step===3){r.done=true;solved(r.E.wx,r.E.wz+3.5,0xffe39a);earnCoins(40,P.pos.x,P.pos.z);toast('Riddle solved','#ffe39a')}}
+      else{r.step=0;for(const l of r.lev)l.m.rotation.z=0;hurtPlayer(15);toast(r.clue,'#ff8aa0')}}
+    r.on=on;
+  }
+  const c=t.pick;
+  if(c)for(const m of [c.a,c.b]){const l=m.userData.lid;l.rotation.x+=((m.userData.open?-1.9:0)-l.rotation.x)*(1-Math.exp(-7*dt))}
+  if(c&&!c.done){
+    if(!c.told&&near(c.F.wx,c.F.wz,6)){c.told=1;toast('Choose one. Green heals fully. Gold pays 60 but bites','#8fd3ff')}
+    for(const [m,gold] of [[c.a,false],[c.b,true]])if(near(m.position.x,m.position.z,1.3)&&!c.done){c.done=true;(gold?c.a:c.b).visible=false;m.userData.open=true;solved(m.position.x,m.position.z,gold?0xffd86a:0x5fe0a0);
+      if(gold){earnCoins(60,P.pos.x,P.pos.z);hurtPlayer(30)}else P.hp=P.maxHp;Snd.play('pickup')}
+  }
+}
 function nextGoal(win){
-  const g=[];const c=SWORDS.filter((w,i)=>!isOwned(i)&&w.cost>(save.coins||0)).map(w=>w.cost).sort((a,b)=>a-b)[0];
+  const g=[];const c=SWORDS.filter((w,i)=>!w.gone&&!isOwned(i)&&w.cost>(save.coins||0)).map(w=>w.cost).sort((a,b)=>a-b)[0];
   if(c)g.push(Math.ceil(c-save.coins)+' Moonsilver to your next sword');
   if(win&&dmgTaken>70)g.push('take '+Math.ceil(dmgTaken-70)+' less damage for 3 stars');
   else if(win&&runT>480)g.push(Math.ceil(runT-480)+' seconds faster for 3 stars');
@@ -2565,7 +2817,7 @@ function updateDark(dt,here){
   }
   darkK=damp(darkK,target,3,dt);
   hemi.intensity=(.95+Math.min(encIdx,8)*.1)*(1-.72*darkK);key.intensity=2.3*(1-.8*darkK);scene.fog.density=TH.fogD*(1+.8*darkK);
-  heroLight.intensity=22+darkK*22+Math.min(combo,30)*1.2;
+  heroLight.intensity=12+darkK*30+Math.min(combo,30)*.9;
 }
 function lightBrazier(b){
   b.lit=true;const fl=worldGroup.userData.flames;
@@ -3038,8 +3290,11 @@ function copyText(t){
 function showCoop(){NET.flow=false;setupMenu('title');state='menu';showScreen('coop')}
 const TEAM=['Moon','Ember'],TEAMC=['#8fd3ff','#ff9a5a'];
 const teamOf=i=>NET.teams&&NET.mode==='dm'&&NET.players[i]?NET.players[i].team|0:-1;
-function offlineHost(){hostOpen(true);NET.manual=true;hostInvite()}
-function offlineJoin(){joinOpen();NET.manualJoin=true;lbAction('scaninvite')}
+// Browsers hide a phone's local address until camera access is allowed, and hidden addresses often fail on a hotspot.
+// Asking first (the scanner needs the camera anyway) puts the real address into the code.
+async function askCamera(){try{(await navigator.mediaDevices.getUserMedia({video:true})).getTracks().forEach(t=>t.stop())}catch(_){}}
+async function offlineHost(){await askCamera();hostOpen(true);NET.manual=true;hostInvite()}
+async function offlineJoin(){await askCamera();joinOpen();NET.manualJoin=true;NET.stage='enter';renderLobby();lbAction('scaninvite')}
 function quickMatch(n=1){
   if(n===1){joinOpen();NET.quick=1}else NET.quick=n;
   if(NET.quick>3){hostOpen();NET.quick=1;return}
@@ -3137,7 +3392,7 @@ function renderLobby(){
       const txt=NET.showText||(NET.code&&!qrFits(NET.code));
       if(NET.stage==='idle'&&cnt<4)body+=`<p class="sub">No-internet mode. Add players one at a time with QR codes. Everyone must be on the same Wi-Fi or hotspot.</p><div class="btns"><button class="ghostbtn" data-a="invite">Add a player</button></div>`;
       else if(NET.stage==='making')body+=`<p class="sub">Making a code…</p>`;
-      else if(NET.stage==='offer')body+=`<p class="sub"><b>1.</b> The new player taps Co-op, then Join, then Scan, and scans this.</p>${qrFits(NET.code)?'<canvas class="qr" id="lbQR"></canvas>':''}
+      else if(NET.stage==='offer')body+=`<p class="sub"><b>1.</b> The new player taps Co-op, then Join nearby, and scans this.</p>${qrFits(NET.code)?'<canvas class="qr" id="lbQR"></canvas>':''}
         <p class="sub"><b>2.</b> Then scan the code on their screen.</p>
         <div class="btns"><button class="cta" data-a="scanreply">Scan their code</button><button class="ghostbtn" data-a="cancel">Cancel</button></div>
         <div class="btns small"><button class="linkbtn" data-a="txt">${txt?'Hide the text code':'Cannot scan? Use a text code'}</button></div>
@@ -3562,7 +3817,7 @@ function ensureMove(f){
    - hits are IMPULSES: they add to the slide's velocity, so head-on blows kill the skid, shoves from
      behind speed it up, side blows deflect it and spin the body (see slideImpact)
    --------------------------------------------------------------------- */
-const SLIDE_FRIC=13.5,SLIDE_VISC=1.15,SLIDE_TURN=2.3,SLIDE_END=.3,SLIDE_MIN=.2,SLIDE_MAX=1.6,SLIDE_REC=.24;
+const SLIDE_FRIC=10.5,SLIDE_VISC=.95,SLIDE_TURN=3.1,SLIDE_END=.42,SLIDE_MIN=.2,SLIDE_MAX=1.6,SLIDE_REC=.24;
 const slideSpeed=f=>f.slV?Math.hypot(f.slV.x,f.slV.z):0;
 const slideRatio=f=>f.sliding?clamp(slideSpeed(f)/Math.max(1,f.slideV0),0,1.3):0;
 const slideRecMul=f=>f.slideRec>0?1-.42*(f.slideRec/SLIDE_REC):1;
@@ -3614,19 +3869,21 @@ function actFree(f){                                             // no action, o
 }
 function slideCore(f,dt,stunned,w){
   ensureMove(f);
-  const grounded=f.y<=.05;
+  const grounded=onFloor(f);
   f.slideCD=Math.max(0,f.slideCD-dt);f.slideRec=Math.max(0,f.slideRec-dt);f.slideWallT=Math.max(0,f.slideWallT-dt);
   if(!f.sliding){
     // when not sliding, the impact spin still settles
     f.slideW+=(-f.slideYaw*90-f.slideW*11)*dt;f.slideYaw=clamp(f.slideYaw+f.slideW*dt,-1.5,1.5);
     f.slideTurn=damp(f.slideTurn,0,10,dt);f.slideJolt=Math.max(0,f.slideJolt-dt*3.4);
   }
+  if(f.slideQ>0){f.slideQ-=dt;if(grounded){f.slideQ=0;buf.slide=.1}}
+  if(buf.slide>0&&!grounded&&!stunned&&!f.sliding){buf.slide=0;f.slideQ=1;f.vy=Math.min(f.vy,-16)}
   if(buf.slide>0){
     buf.slide=0;
     const bs=DM()?bodyOf(f).spd:1,base=f.S.speed*bs,mspd=Math.hypot(f.mom.x,f.mom.z);
     let dx=w.x,dz=w.z,has=w.m>.2;
     if(!has&&mspd>4){dx=f.mom.x/mspd;dz=f.mom.z/mspd;has=true}      // let go of the stick and still slide the way you were running
-    if(grounded&&has&&!stunned&&!f.sliding&&f.dashT<=0&&!f.blocking&&actFree(f)&&f.slideCD<=0&&(!DM()||dmAfford(f,'slide'))){
+    if(grounded&&has&&!stunned&&!f.sliding&&f.dashT<=0&&!f.blocking&&(actFree(f)||(f.act&&f.act.A&&!f.act.A.pulse))&&f.slideCD<=0&&(!DM()||dmAfford(f,'slide'))){
       const along=Math.max(0,f.mom.x*dx+f.mom.z*dz);
       const v0=Math.min(base*2.5,Math.max(base*2.05,along*1.3+base*.6));   // a sprint carries into a longer skid
       if(f.act)endAct(f);
@@ -3644,6 +3901,8 @@ function slideCore(f,dt,stunned,w){
     if(f.act||f.dashT>0||stunned)endSlide(f,true);
     else{
       slidePhysics(f,dt,w);
+      if(Math.random()<dt*22)dust(f.pos.x,f.pos.z,2,.7);
+      if(f===P&&save.shake)fovKick=Math.max(fovKick,4*slideRatio(f));
       const sp=slideSpeed(f),base=f.S.speed*(DM()?bodyOf(f).spd:1);
       if((f.slideT>=SLIDE_MIN&&sp<base*SLIDE_END)||f.slideT>SLIDE_MAX)endSlide(f,false);
       else if(!DM()){
@@ -3795,7 +4054,7 @@ function dmUpdate(f,dt,stunned,w){
   if(f.staWait<=0&&!f.blocking&&f.tired<=0){const b=bodyOf(f);f.sta=Math.min(f.staMax,f.sta+26*b.reg*(f.act?.45:1)*(f.sliding?.3:1)*dt)}
   else if(f.tired>0){f.sta=Math.min(f.staMax,f.sta+9*dt)}
   // sprint builds while you run in the open
-  const grounded=f.y<=.05;
+  const grounded=onFloor(f);
   if(w.m>.5&&!f.act&&grounded&&!f.blocking&&!stunned)f.spr+=dt;else if(w.m<.2||f.act||f.blocking)f.spr=0;
   // the buffered actions only fire if you can pay for them
   if(buf.atk>0&&!dmAfford(f,'atk')){buf.atk=0;f.staFlash=1}
@@ -4066,6 +4325,10 @@ function playerAttack(k){
   const t=bestTarget(ax,az,9*rm);
   if(t){ax=t.pos.x-f.pos.x;az=t.pos.z-f.pos.z;const l=Math.hypot(ax,az)||1;ax/=l;az/=l}
   f.yaw=f.yawT=Math.atan2(ax,az);
+  const kind=f.sw&&f.sw.kind;
+  if(kind==='bow'&&k!=='kick')return;                 // the bow fires from bowTick, along the crosshair
+  if(kind==='spear'&&k!=='kick'){A.pose='thrust';A.arc*=.4}
+  if(kind==='hammer'&&k!=='kick'){A.arc*=1.25;A.kb*=1.8;A.stun*=1.5;A.heavy=true}
   startAct(f,A.pose,A.dur*f.S.atk,A,.05);
   f.trail.setColor(A.heavy?0xffe39a:f.trailCol);
   Snd.play('swing',!!A.heavy);
@@ -4481,6 +4744,7 @@ function updateBurns(dt){
   }
 }
 function hurtPlayer(dmg,src,kb){
+  if(TWIST===2&&!NET.started)dmg*=1.4;
   const f=P;
   if(f.isRemote){netHurt(f,dmg,src,kb);return}
   if(f.airSafe||f.dead||NET.paused||NET.choosing||f.spawnProt>0)return;
@@ -4644,7 +4908,7 @@ function updatePlayer(dt,raw){
   const inHit=A&&!A.pulse&&u>=A.h0&&u<A.h1;                     // only the actual hit frames are committed
   const canCancel=!a||(A&&(A.pulse?u>=A.h1:!inHit))||(!A&&f.stun<=0);
   // dash (can cancel recovery)
-  if(buf.dash>0&&!stunned&&f.dashCD<=0&&f.dashT<=0&&canCancel&&!(A&&A.pulse)){buf.dash=0;startDash()}
+  if(buf.dash>0&&!stunned&&f.dashCD<=0&&f.dashT<=0&&(canCancel||A)&&!(A&&A.pulse)){buf.dash=0;startDash()}
   // shatter
   if(buf.pulse>0&&!stunned&&f.pulseCD<=0&&canCancel&&f.dashT<=0){buf.pulse=0;doPulseStart()}
   // sword / kick, with combo chaining
@@ -4685,8 +4949,8 @@ function updatePlayer(dt,raw){
   if(f.mvx===undefined){f.mvx=0;f.mvz=0}
   if(f.dashT>0||f.sliding){f.mvx=mx;f.mvz=mz}
   else{
-    const want=Math.hypot(mx,mz),has=Math.hypot(f.mvx,f.mvz),gnd=f.y<=.05;
-    const rate=want>.1?(gnd?(want>has?15:19):8):(gnd?22:4);
+    const want=Math.hypot(mx,mz),has=Math.hypot(f.mvx,f.mvz),gnd=onFloor(f);
+    const rate=want>.1?(gnd?(want>has?11:13):7):(gnd?15:4);
     const k=1-Math.exp(-rate*dt);
     f.mvx+=(mx-f.mvx)*k;f.mvz+=(mz-f.mvz)*k;
     mx=f.mvx;mz=f.mvz;
@@ -4776,7 +5040,8 @@ function releaseToken(e){if(e.token){e.token=false;tokensUsed=Math.max(0,tokensU
 
 function damageEnemy(e,dmg,o){
   if(e.isRemote)return pvpHit(e,dmg,o);
-  if(e.state!=='live')return false;
+  if(e.state!=='live'||tricked(e,o))return false;
+  if(TWIST===2&&!NET.started)dmg*=1.4;
   // SHIELD: blocks normal strikes from the front while it is not attacking or staggered.
   // Heavy blows (3rd hit, Shatter, hook, backstab...) and anything from the flank or back get through;
   // enough blocked hits break the guard and daze it.
@@ -5315,7 +5580,7 @@ function motionK(f){
    - drag the right side of the screen (or , and . keys) to look around by hand
    - walls pull the camera in, and the existing wall cut-away still clears the view
    --------------------------------------------------------------------- */
-const CAM={fov:58,dist:5.2,distFight:6.0,height:2.55,side:.95,pivotY:1.5,look:5.5,fightR:20,fightRate:3,followRate:2.1,manualHold:1.6};
+const CAM={fov:60,dist:3.9,distFight:4.9,height:2.35,side:1.05,pivotY:1.5,look:5.5,fightR:20,fightRate:3,followRate:2.1,manualHold:2.5};
 function viewP(){return(NET.started&&P.perm&&specTarget())||P}
 function camFocus(VP){
   if(VP===P&&validLock()&&Math.hypot(lockE.pos.x-P.pos.x,lockE.pos.z-P.pos.z)<CAM.fightR)return lockE;
@@ -5339,13 +5604,13 @@ function camClip(px,pz,cx,cz){
   // from the same view. Walls between the lens and the hero are lowered by the wall cut-away shader instead.
   return 1;
 }
-function camLook(dx){camYaw-=dx*.0065;camManual=CAM.manualHold}      // + = drag right = look right
+function camLook(dx,dy=0){camYaw-=dx*.0065;CAM.height=clamp(CAM.height+dy*.012,1.5,5.2);camManual=CAM.manualHold}      // + = drag right = look right
 let camSq=0;
 function updateCamera(raw){
   const VP=viewP(),playing=state==='play'||state==='dead';
   // ---- heading ----
   const focus=playing?camFocus(VP):null;
-  camManual=Math.max(0,camManual-raw);
+  if(W.m>.1)camManual=Math.max(0,camManual-raw);   // the view stays where you put it until you walk
   if(camSnapNow){camYaw=VP.yaw||0;camYawT=camYaw}
   if(camManual<=0&&playing){
     if(focus){
@@ -5516,6 +5781,7 @@ function renderAvatar(){
   const a=AV[avIdx],sw=SWORDS[swIdx]||SWORDS[0],g=swordGate(swIdx);
   const mark=(box,idx)=>{[...box.children].forEach((b,i)=>b.classList.toggle('on',i===idx));const on=box.children[idx];if(on&&on.scrollIntoView&&box.offsetParent)on.scrollIntoView({inline:'center',block:'nearest',behavior:'auto'})};
   buildOutfitTabs();buildSwordTabs();
+  [...el.swTabs.children].forEach((b,i)=>{const w=SWORDS[i];b.style.order=w.cost||0;if(w.gone&&!isOwned(i))b.style.display='none'});
   mark(el.avTabs,avIdx);mark($('ofTabs'),outfitIdx(avIdx));mark(el.swTabs,swIdx);
   el.avName.textContent=a.name;el.avBlurb.textContent=a.blurb;el.avPerk.textContent=a.perk;
   $('ofName').textContent=OUTFITS[outfitIdx(avIdx)].name;
@@ -5649,7 +5915,7 @@ function resetGame(){
   hitStop=slowT=shake=hurtA=flashA=fovKick=abr=0;
   coinsRun=0;encIdx=0;enc=null;tokensUsed=0;ghostHp=100;lastHpPct=-1;lastKills=-1;lastCombo=-1;lastDepth='';lastBossName='';
   camSnap();camera.clearViewOffset();
-  uiNodes();seals=null;seenEnc=0;lastChain=0;wisps.length=0;
+  uiNodes();dropSeals();buildDecor();seenEnc=0;lastChain=0;wisps.length=0;
 }
 /* ---- MOONSILVER: the coin of the Mirror. Echoes shed it when they fall.
    It buys you better steel, and the deeper Echoes carry better steel too. ---- */
@@ -5680,7 +5946,7 @@ function coinFor(e){
   if(DM())return;
   let v=e.cfg&&e.cfg.boss?30:(COIN_VAL[e.type]||1);
   if(e.tier)v*=2;
-  v*=(1+levelIdx*.22)*(1+Math.min(combo,30)/30);
+  v*=(1+levelIdx*.22)*(1+Math.min(combo,30)/30)*(TWIST===1?1.5:1);
   earnCoins(v,e.pos.x,e.pos.z);
 }
 function bankCoins(){if(coinsDirty){writeSave();coinsDirty=false}}
@@ -5798,14 +6064,14 @@ function prepModel(gltf){
   return {scene:gltf.scene};
 }
 async function startModelLoad(){
-  return;           // (stock models retired, see wantsModel)
+  return;           // stock models stay off: the player wants distinct human heroes
   if(MODELS.loading||MODELS.ready||(typeof location!=='undefined'&&String(location.search).includes('nomodel'))||save.models===false)return;
   MODELS.loading=true;
   try{
     const [gl,su]=await Promise.all([import('three/addons/loaders/GLTFLoader.js'),import('three/addons/utils/SkeletonUtils.js')]);
     MODELS.SU=su;const loader=new gl.GLTFLoader();
     const load=async file=>{for(const base of MODEL_BASES){try{return await loader.loadAsync(base+file)}catch(_){}}return null};
-    const [m,w]=await Promise.all([load(MODEL_FILES.male),load(MODEL_FILES.female)]);
+    const m=await loader.loadAsync('./Soldier.glb').catch(()=>null),w=null;
     if(m)MODELS.male=prepModel(m);
     if(w)MODELS.female=prepModel(w);
     MODELS.ready=!!(MODELS.male||MODELS.female);
@@ -5816,8 +6082,9 @@ async function startModelLoad(){
 const styleKey=st=>Object.keys(STY).find(k=>STY[k]===st)||'';
 const coarseDevice=()=>typeof coarse!=='undefined'&&coarse;
 function wantsModel(f){
-  return null;      // the stock Soldier/Michelle models made every hero look like the same robot: heroes use the built-in human rig
-  if(!f.st||f.model||MODELS.bad)return null;
+  if(!f.st||f.model||MODELS.bad||save.models===false)return null;
+  if(f.st.hero)return MODELS.male||null;      // heroes wear the skinned model; enemies keep the built-in body
+  return null;
   const k=styleKey(f.st);
   const hero=!!f.st.hero||k==='bossMirror';
   if(!hero&&k!=='echo')return null;
@@ -6160,7 +6427,7 @@ function morphSkinned(mesh,key,srcGeoUuid){
 function buildGear(key,A,mk){
   const out=[];
   const add=(anchor,geo,mat,x,y,z,sx=1,sy=1,sz=1,rx=0,ry=0,rz=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.rotation.set(rx,ry,rz);m.castShadow=true;anchor.add(m);out.push(m);return m};
-  const sph=(r=1)=>new THREE.SphereGeometry(r,18,12),cap=(r,l)=>new THREE.CapsuleGeometry(r,l,4,10),box=(a,b,c)=>new THREE.BoxGeometry(a,b,c),tor=(r,t)=>new THREE.TorusGeometry(r,t,8,24);
+  const sph=(r=1)=>new THREE.SphereGeometry(r,18,12),cap=(r,l)=>new THREE.CapsuleGeometry(r,l,4,10),box=(a,b,c)=>rbox(a,b,c),tor=(r,t)=>new THREE.TorusGeometry(r,t,8,24);
   const H=A.head,S=A.spine,N=A.neck,LA=A.leftarm,RA=A.rightarm;
   const hair=(color,rx=-.4,sc=1)=>add(H,new THREE.SphereGeometry(1,20,12,0,Math.PI*2,0,Math.PI*.56),mk(color,.85),0,.56,-.06,.56*sc,.56*sc,.6*sc,rx);
   const beard=(color,sz=1)=>add(H,sph(),mk(color,.95),0,.02,.2,.4*sz,.34*sz,.34*sz);
@@ -6234,7 +6501,7 @@ function drawHits(g,s){
 function startRun(li,mode){tryFullscreen();
   li=+li;if(!(li>=0&&li<LEVELS.length)){alert('Invalid level');return}
   try{Snd.init();Snd.resume();Music.start()}catch(_){}
-  if(mode!=='retry')DAILY=mode==='daily'?today():0;
+  if(mode!=='retry'){DAILY=mode==='daily'?today():0;rollRun(li)}
   if(mode==='fresh'||mode==='daily')boons=[];
   else if(mode==='retry')boons=levelBoons.slice();
   levelBoons=boons.slice();
@@ -6256,6 +6523,9 @@ function startRun(li,mode){tryFullscreen();
   last=performance.now();
 }
 $('dailyBtn').onclick=()=>startRun(today()%LEVELS.length,'daily');
+$('stGo').addEventListener('click',()=>{if(contracts.length)setTimeout(()=>toast(runBrief().trim(),'#ffe39a'),2200)});
+$('stGo').addEventListener('click',()=>{if(document.body.classList.contains('touch'))setTimeout(()=>toast('Swipe the right side to look around','#8fd3ff'),900)});
+$('setLefty').textContent='Left-handed controls: '+(save.lefty?'On':'Off');
 const startGame=()=>{if(state==='menu')toAvatars();else startRun(levelIdx,'retry')};
 function pauseGame(){
   if(state!=='play')return;
@@ -6381,9 +6651,11 @@ function showEnd(){
   if(keep){[save.best,save.unlocked]=JSON.parse(keep);el.next.style.display='none';
     const d=save.daily&&save.daily.date===DAILY?save.daily.score:0;save.daily={date:DAILY,score:Math.max(d,runScore)};coinsDirty=true;
     el.endMsg.textContent+='  Daily best: '+save.daily.score+'.'}
-  if(!NET.started)el.endMsg.textContent+=nextGoal(win);
   shareBtn(runScore);
   lbAfterEnd();
+  if(!NET.started)el.endMsg.textContent+=nextGoal(win);
+  if(win&&contracts.length){const done=contracts.filter(c=>c[1]());if(done.length)earnCoins(25*done.length,P.pos.x,P.pos.z);
+    el.endMsg.textContent+=' Contracts done: '+done.length+' of '+contracts.length+'.';contracts=[]}
   el.endMsg.textContent+='   ·   +'+coinsRun+' Moonsilver  (◈ '+save.coins+')';bankCoins();
   showScreen('end');
 }
@@ -6474,9 +6746,9 @@ $('app').addEventListener('contextmenu',e=>e.preventDefault());
   canvas.addEventListener('pointerdown',e=>{
     if(state!=='play')return;
     if(e.pointerType==='touch')tap={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now(),moved:0};
-    if(e.pointerType==='touch'||(e.pointerType==='mouse'&&e.button===1)){drag={id:e.pointerId,x:e.clientX};e.preventDefault();try{canvas.setPointerCapture(e.pointerId)}catch(_){}}
+    if(e.pointerType==='touch'||(e.pointerType==='mouse'&&e.button===1)){drag={id:e.pointerId,x:e.clientX,y:e.clientY};e.preventDefault();try{canvas.setPointerCapture(e.pointerId)}catch(_){}}
   });
-  canvas.addEventListener('pointermove',e=>{if(tap&&tap.id===e.pointerId)tap.moved=Math.max(tap.moved,Math.hypot(e.clientX-tap.x,e.clientY-tap.y));if(drag&&drag.id===e.pointerId){camLook(e.clientX-drag.x);drag.x=e.clientX}});
+  canvas.addEventListener('pointermove',e=>{if(tap&&tap.id===e.pointerId)tap.moved=Math.max(tap.moved,Math.hypot(e.clientX-tap.x,e.clientY-tap.y));if(drag&&drag.id===e.pointerId){camLook(e.clientX-drag.x,e.clientY-drag.y);drag.x=e.clientX;drag.y=e.clientY}});
   canvas.addEventListener('pointerup',e=>{               // a quick tap on an enemy locks onto it; tap it again to let go
     if(!tap||tap.id!==e.pointerId)return;const q=tap;tap=null;
     if(state!=='play'||q.moved>12||performance.now()-q.t>260||DM())return;
@@ -6771,7 +7043,8 @@ function stepGame(raw){
   updatePlayer(pDt,raw);if(NET.started)netTick(raw);updateEnemies(dt);updateBurns(dt);updateAfterimages(dt);updateShocks(dt);updateProjectiles(dt);updateOrbs(dt);updateEnc(dt);updateRooms(dt);
   updateSurprise(dt);
   if(comboT>0){comboT-=dt;if(comboT<=0)combo=0}
-  if(state==='play')moonTick(dt);
+  if(state==='play'){moonTick(dt);decorTick(dt);thinkTick(dt)}
+  bowTick(dt);
   {const VP=viewP();focus.set(VP.pos.x,0,VP.pos.z)}
   updateBarriers(dt,simT);updateDoors(dt);updateLights(dt,simT);emitTorchFire(dt,simT);emitDust(dt);
   updateParticles(dt);updateFlatFx(dt);

@@ -1,5 +1,5 @@
 /* Moonsilver: offline cache. After one online visit the game (engine, fonts, models, scanner) runs with no internet. */
-const VERSION='son-v6';
+const VERSION='son-v8';
 const CORE=['./','./index.html','./manifest.webmanifest','./style.css','./pwa.js','./qr.js','./boot.js','./main.js','./icon-192.png','./icon-512.png','./icon-maskable-512.png'];
 const LOCAL_LIBS=[   // present when the game is published with the GitHub Action; skipped quietly otherwise
   './lib/three/build/three.module.js','./lib/peerjs.min.js','./lib/jsQR.js',
