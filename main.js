@@ -1704,7 +1704,7 @@ function animateFighterBase(f,dt,dead=false){
   f.dashK=damp(f.dashK,f.dashing?1:0,18,dt);
   f.slideK=damp(f.slideK||0,(f.sliding&&!f.dead)?1:0,f.sliding?15:9,dt);   // never stack the slide tilt on a death fall
   f.hurtK=Math.max(0,(f.hurtK||0)-dt*4.2);
-  f.phase+=dt*(5.5+f.spd*.9)*(f.run>.05?1:0);
+  f.phase+=dt*(5.5+f.spd*.9)*(f.run>.05?1:0)*(f.back?-1:1);   // backing up plays the steps in reverse
   // locomotion pose
   const pl=f.pl,t=f.time,br=Math.sin(t*2.1);
   for(let i=0;i<NJ;i++)pl[i]=IDLE[i];
@@ -2161,21 +2161,21 @@ function shootArrow(ax,az){
 }
 const xhair=document.createElement('div');xhair.id='xhair';$('app').appendChild(xhair);
 const _xv=new V3();
-function crossFoe(){          // the foe nearest the crosshair on screen, if one is close to it
-  let best=null,bd=.2;
-  const list=DM()?Object.values(NET.rp):enemies;
-  for(const e of list){if(e.state==='dead'||Math.hypot(e.pos.x-P.pos.x,e.pos.z-P.pos.z)>20)continue;
-    _xv.set(e.pos.x,(e.y||0)+1.1,e.pos.z).project(camera);if(_xv.z>1)continue;
-    const d=Math.hypot(_xv.x*camera.aspect,_xv.y);if(d<bd){bd=d;best=e}}
+function crossFoe(){          // the nearest foe inside a narrow cone in front of the hero
+  let best=null,bd=18;const fx=Math.sin(camYaw),fz=Math.cos(camYaw);
+  for(const e of DM()?Object.values(NET.rp):enemies){if(e.state==='dead')continue;
+    const x=e.pos.x-P.pos.x,z=e.pos.z-P.pos.z,d=Math.hypot(x,z);if(d<bd&&(x*fx+z*fz)>.97*d){bd=d;best=e}}
   return best;
 }
 function bowTick(dt){
-  xhair.style.display=state==='play'?'':'none';
+  const aiming=state==='play'&&!document.querySelector('.screen.on')&&P.sw&&P.sw.kind==='bow';
+  if(aiming){_xv.set(P.pos.x+Math.sin(camYaw)*8,P.y+1.25,P.pos.z+Math.cos(camYaw)*8).project(camera);
+    xhair.style.left=(_xv.x+1)*50+'%';xhair.style.top=(1-_xv.y)*50+'%'}
+  xhair.style.display=aiming&&_xv.z<1?'block':'none';
   bowCD-=dt;const locked=crossFoe();xhair.classList.toggle('lock',!!locked);
   if(P.sw&&P.sw.kind==='bow'&&bowHeld&&bowCD<=0&&P.stun<=0&&!P.dead&&!P.sliding&&P.dashT<=0){
-    camera.getWorldDirection(_xv);
-    let ax=locked?locked.pos.x-P.pos.x:camera.position.x+_xv.x*18-P.pos.x,az=locked?locked.pos.z-P.pos.z:camera.position.z+_xv.z*18-P.pos.z;
-    const l=Math.hypot(ax,az)||1;ax/=l;az/=l;P.yaw=P.yawT=Math.atan2(ax,az);camManual=Math.max(camManual,.6);
+    let ax=locked?locked.pos.x-P.pos.x:Math.sin(camYaw),az=locked?locked.pos.z-P.pos.z:Math.cos(camYaw);camManual=Math.max(camManual,.8);
+    const l=Math.hypot(ax,az)||1;ax/=l;az/=l;P.yaw=P.yawT=Math.atan2(ax,az);
     shootArrow(ax,az)}
   for(let i=arrows.length-1;i>=0;i--){const a=arrows[i];a.life-=dt;let dead=a.life<=0;
     for(let k=0;k<4&&!dead;k++){          // small steps so arrows never skip past a target
@@ -4320,9 +4320,10 @@ function playerAttack(k){
   const base=ATK[k],f=P,w=wishVec();
   const rm=f.S.reachMul||1;
   const A=Object.assign({},base,{reach:(base.reach||3)*rm,arc:(base.arc||2)*Math.min(1.15,rm)});
-  let ax=Math.sin(f.yaw),az=Math.cos(f.yaw);
-  if(w.m>.3){ax=w.x;az=w.z}
-  const t=bestTarget(ax,az,9*rm);
+  let ax=Math.sin(camYaw),az=Math.cos(camYaw);              // attack where you are looking
+  f.aimT=.8;
+  let t=bestTarget(ax,az,4.5*rm);
+  if(t&&((t.pos.x-f.pos.x)*ax+(t.pos.z-f.pos.z)*az)<.9*Math.hypot(t.pos.x-f.pos.x,t.pos.z-f.pos.z))t=null;   // a light nudge only, onto a foe almost dead ahead
   if(t){ax=t.pos.x-f.pos.x;az=t.pos.z-f.pos.z;const l=Math.hypot(ax,az)||1;ax/=l;az/=l}
   f.yaw=f.yawT=Math.atan2(ax,az);
   const kind=f.sw&&f.sw.kind;
@@ -4938,10 +4939,16 @@ function updatePlayer(dt,raw){
     const dsp=(DM()?dmSpeed(f):1)*(f.medT>0?.55:1)*slideRecMul(f)*(f.wrathT>0?1.08:1);
     mx=w.x*w.m*f.S.speed*mult*dsp*(f.surgeT>0?1.15:1);mz=w.z*w.m*f.S.speed*mult*dsp*(f.surgeT>0?1.15:1);
     {const mv=dmMove(f,mx,mz,w,dt);mx=mv[0];mz=mv[1]}
-    if(w.m>.1&&!f.act&&!f.sliding&&!f.blocking)f.yawT=Math.atan2(w.x,w.z);
+    if(f===P){f.aimT=bowHeld&&f.sw&&f.sw.kind==='bow'?.8:Math.max(0,(f.aimT||0)-dt);
+      if(f.aimT>0)camManual=Math.max(camManual,.5);}                  // the view holds still while you fight
+    const aiming=f===P&&f.aimT>0;
+    f.back=aiming&&w.m>.1&&(w.x*Math.sin(f.yaw)+w.z*Math.cos(f.yaw))<-.3;
+    if(f.back){mx*=.75;mz*=.75}
+    if(!f.act&&!f.sliding&&!f.blocking){if(aiming)f.yawT=Math.atan2(Math.sin(camYaw),Math.cos(camYaw));else if(w.m>.1)f.yawT=Math.atan2(w.x,w.z)}
     // soft aim assist: during the wind-up the swing keeps tracking its target, so a moving enemy is not missed by a few degrees
     if(f.act&&f.act.A&&!f.act.A.pulse&&!f.act.A.fin&&!f.act.A.backstab&&f.act.t/f.act.dur<f.act.A.h0){
-      const tg=validLock()?lockE:bestTarget(Math.sin(f.yaw),Math.cos(f.yaw),7);
+      let tg=validLock()?lockE:bestTarget(Math.sin(f.yaw),Math.cos(f.yaw),4.5);
+      if(tg&&!validLock()&&((tg.pos.x-f.pos.x)*Math.sin(f.yaw)+(tg.pos.z-f.pos.z)*Math.cos(f.yaw))<.9*Math.hypot(tg.pos.x-f.pos.x,tg.pos.z-f.pos.z))tg=null;
       if(tg){turnToward(f,Math.atan2(tg.pos.x-f.pos.x,tg.pos.z-f.pos.z),10*dt);f.yawT=f.yaw}
     }
   }
@@ -5602,6 +5609,8 @@ function camFree(x,z,r){                          // true when nothing solid is 
 function camClip(px,pz,cx,cz){
   // The camera keeps its normal distance, height and angle in corners and against walls, so you always see your hero
   // from the same view. Walls between the lens and the hero are lowered by the wall cut-away shader instead.
+  for(let i=1;i<=24;i++){const t=i/24,x=px+(cx-px)*t,z=pz+(cz-pz)*t;
+    if(blockedAt(x,z)||blockedAt(x+.3,z)||blockedAt(x-.3,z)||blockedAt(x,z+.3)||blockedAt(x,z-.3))return Math.max(.12,(i-1)/24)}
   return 1;
 }
 function camLook(dx,dy=0){camYaw-=dx*.0065;CAM.height=clamp(CAM.height+dy*.012,1.5,5.2);camManual=CAM.manualHold}      // + = drag right = look right
@@ -5613,7 +5622,7 @@ function updateCamera(raw){
   if(W.m>.1)camManual=Math.max(0,camManual-raw);   // the view stays where you put it until you walk
   if(camSnapNow){camYaw=VP.yaw||0;camYawT=camYaw}
   if(camManual<=0&&playing){
-    if(focus){
+    if(focus&&false){        // fights no longer swing the camera for you
       const fdx=focus.pos.x-VP.pos.x,fdz=focus.pos.z-VP.pos.z;
       camYawT=Math.atan2(fdx,fdz);
       // an enemy right on top of you swings its bearing wildly, so the closer it is the lazier the camera gets
@@ -5635,7 +5644,7 @@ function updateCamera(raw){
   const px=VP.pos.x,pz=VP.pos.z,py=CAM.pivotY+VP.y*.55;
   let cx=px-fwx*dist+rx*CAM.side,cz=pz-fwz*dist+rz*CAM.side;
   const t=camClip(px,pz,cx,cz);cx=px+(cx-px)*t;cz=pz+(cz-pz)*t;camSq=1-t;
-  _c1.set(cx,CAM.height+VP.y*.5+(1-t)*.5,cz);
+  _c1.set(cx,CAM.height+VP.y*.5+(1-t)*2.4,cz);
   _c2.set(px+fwx*CAM.look+rx*CAM.side*.35+camLead.x,py-.2,pz+fwz*CAM.look+rz*CAM.side*.35+camLead.z);
   if(camSnapNow){camPos.copy(_c1);camSnapNow=false}else camPos.lerp(_c1,1-Math.exp(-12*raw));
   camera.position.copy(camPos);
