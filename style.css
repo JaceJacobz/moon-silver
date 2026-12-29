@@ -444,3 +444,4 @@ body.lefty #joyBase{left:auto;right:max(30px,7vw)}
   linear-gradient(#fff,#fff) left center/6px 2px no-repeat,linear-gradient(#fff,#fff) right center/6px 2px no-repeat;filter:drop-shadow(0 0 2px #000);transition:transform .1s}
 #xhair.lock{filter:sepia(1) saturate(9) hue-rotate(-45deg) drop-shadow(0 0 2px #000);transform:scale(1.3)}
 #xhair{display:none}
+#xhair.head{filter:sepia(1) saturate(9) drop-shadow(0 0 3px #ffd36b);transform:scale(1.6)}

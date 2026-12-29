@@ -968,7 +968,7 @@ function buildWorld(li){
   }
   /* ---------- walls: only the faces you can ever see ---------- */
   if(!RING){
-    const P=[],N=[],U=[],H=WALL_H;
+    const P=[],N=[],U=[],H=isVillage()?3.4:WALL_H,roofs=[];
     const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
     for(let gy=0;gy<GH;gy++)for(let gx=0;gx<GW;gx++){
       if(LAY.open[gy*GW+gx])continue;
@@ -981,10 +981,13 @@ function buildWorld(li){
         const t0=(ax*ddx+az*ddz)/4,t1=t0+G/4;
         pushQuad(P,N,U,null,[ax,0,az],[bx,0,bz],[bx,H,bz],[ax,H,az],[wdx,0,wdz],[t0,0],[t1,0],[t1,H/4],[t0,H/4]);
       }
-      if(any){const x1=OX-gx*G,x0=x1-G,z0=OZ+gy*G,z1=z0+G;
+      if(any&&isVillage()){roofs.push([cellX(gx),cellZ(gy)])}
+      else if(any){const x1=OX-gx*G,x0=x1-G,z0=OZ+gy*G,z1=z0+G;
         pushQuad(P,N,U,null,[x0,H,z0],[x0,H,z1],[x1,H,z1],[x1,H,z0],[0,1,0],[x0/4,z0/4],[x0/4,z1/4],[x1/4,z1/4],[x1/4,z0/4])}
     }
-    const w=new THREE.Mesh(geoFrom(P,N,U),MAT.wall);w.frustumCulled=false;add(w);
+    const w=new THREE.Mesh(geoFrom(P,N,U),isVillage()?houseMat():MAT.wall);w.frustumCulled=false;add(w);
+    if(roofs.length){const im=new THREE.InstancedMesh(new THREE.ConeGeometry(G*.72,2,4),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.9,flatShading:true}),roofs.length),m=new THREE.Matrix4(),col=new THREE.Color(),tones=[0x6e3b34,0x3d4a66,0x5a4632,0x46525a];
+      roofs.forEach(([x,z],i)=>{m.makeRotationY(Math.PI/4);m.setPosition(x,H+1,z);im.setMatrixAt(i,m);im.setColorAt(i,col.setHex(tones[i*7%4]))});im.frustumCulled=false;add(im)}
   }
   /* ---------- the yellow brick road marks the plain way to the Great Mirror ---------- */
   if(!RING){
@@ -1070,7 +1073,7 @@ function buildWorld(li){
         (isMir?mr:bn).push(new THREE.Matrix4().compose(new V3(px,isMir?4.6:6.2,pz),q,one));
       }
     }
-    if(bn.length){const b=new THREE.InstancedMesh(new THREE.PlaneGeometry(1.7,4.6),MAT.banner,bn.length);bn.forEach((m4,i)=>b.setMatrixAt(i,m4));b.frustumCulled=false;add(b)}
+    if(bn.length&&!isVillage()){const b=new THREE.InstancedMesh(new THREE.PlaneGeometry(1.7,4.6),MAT.banner,bn.length);bn.forEach((m4,i)=>b.setMatrixAt(i,m4));b.frustumCulled=false;add(b)}
     if(mr.length){const b=new THREE.InstancedMesh(new THREE.PlaneGeometry(2.6,6),MAT.mirror,mr.length);mr.forEach((m4,i)=>b.setMatrixAt(i,m4));b.frustumCulled=false;add(b)}
   }
   /* ---------- cover blocks you can fight around (and jump onto) ---------- */
@@ -1712,11 +1715,11 @@ function animateFighterBase(f,dt,dead=false){
   if(f.run>.01){
     const s=Math.sin(f.phase),c=Math.cos(f.phase),R=RUNP;
     for(let i=0;i<NJ;i++)R[i]=IDLE[i];
-    R[0]=-.07*s*s;R[1]=.28;R[2]=s*.18;R[4]=.05;R[5]=-s*.28-.12;R[6]=s*.04;R[8]=-R[5]*.5+.1;
-    R[9]=-.45+s*.35;R[10]=.25;R[12]=-1.15;R[13]=.55;
-    R[15]=-.5-s*.7;R[16]=.3;R[18]=-1.2;
-    R[19]=-s*.95;R[21]=.2+.95*Math.max(0,c);R[20]=.05;
-    R[22]=s*.95;R[24]=.2+.95*Math.max(0,-c);R[23]=.05;
+    R[0]=-.09*s*s;R[1]=.24;R[2]=s*.3;R[4]=.05;R[5]=-s*.28-.12;R[6]=s*.1;R[8]=-R[5]*.5+.1;
+    R[9]=-.45+s*.6;R[10]=.22;R[12]=-.95-.5*Math.max(0,-s);R[13]=.55;
+    R[15]=-.3-s*.95;R[16]=.22;R[18]=-.8-.65*Math.max(0,s);
+    R[19]=-s*.95-.06;R[21]=.14+1.35*Math.max(0,c)*Math.max(0,c);R[20]=.05;
+    R[22]=s*.95-.06;R[24]=.14+1.35*Math.max(0,-c)*Math.max(0,-c);R[23]=.05;
     for(let i=0;i<NJ;i++)pl[i]+=(R[i]-pl[i])*f.run;
   }
   if(f.air>.01){const k=f.air;for(let i=0;i<NJ;i++)pl[i]+=(AIR[i]-pl[i])*k;pl[1]+=clamp(-f.vy*.02,-.15,.1)*k}
@@ -1747,7 +1750,7 @@ function animateFighterBase(f,dt,dead=false){
   }
   // crossfade from last frame's pose at every transition
   const pose=f.pose;
-  const ease=1-Math.exp(-(f.act?34:18)*dt);
+  const ease=1-Math.exp(-(f.act?34:28)*dt);
   let w=0;if(f.snapW>0){f.snapW=Math.max(0,f.snapW-dt/f.snapDur);w=eIO(f.snapW)}
   for(let i=0;i<NJ;i++)pose[i]+=(out[i]+(f.snap[i]-out[i])*w-pose[i])*ease;
   {const turn=Math.atan2(Math.sin(f.yaw-(f.lastYaw??f.yaw)),Math.cos(f.yaw-(f.lastYaw??f.yaw)))/Math.max(dt,.008);f.lastYaw=f.yaw;
@@ -2078,7 +2081,7 @@ const LEVELS=[
    enc:[['No Echo',['duelist','duelist','caster','fforget','echo']],['Pressure',['brute','shield','duelist','echo','echo']],['Choir',['caster','caster','fdrown','echo','echo','echo']],
         ['Knife Rain',['brute','duelist','duelist','caster','falone','imp']],['Wall of Iron',['fiend','brute','caster','caster','echo']],['Last Mirror',['fforget','brute','duelist','duelist','caster','echo','echo']]],
    boss:{name:'The Face That Answers',style:'bossMirror',hp:1080,speed:6.8,call:true,spin:true,aggr:true}},
-  {name:'The Cathedral of Grief',sub:'The Fourth Fear. Echoes wield silver the tide cannot rust.',hp:1.7,dmg:1.45,theme:4,surprise:'flood_slow',
+  {name:'Hollowmere Village',sub:'Out under the moon at last. The town sleeps, and something walks its streets.',hp:1.7,dmg:1.45,theme:4,surprise:'flood_slow',
    echo:{cloth:'#12405a',dark:'#06182a',armor:'#3a9ac4',hood:'#0a2a40',cape:'#0a5a8a',glow:0x4ac8ff,eye:0xd8f8ff,ring:0x4ac8ff},
    enc:[['First Tide',['shield','echo','echo','echo','echo','echo']],['Undertow',['fdrown','fdrown','echo','echo','echo']],['Black Water',['fdrown','fdrown','fdrown','falone','echo','echo']],
         ['Drowned Choir',['caster','caster','fdrown','fforget','echo','echo','echo']],['The Deep End',['fdark','fdark','fdrown','echo','echo','echo']],['Flood Gate',['fiend','fdrown','fdrown','duelist','echo','echo','echo']]],
@@ -2153,48 +2156,48 @@ function rollRun(li){
   contracts=replay?CONTRACTS.slice().sort(()=>Math.random()-.5).slice(0,2):[];
 }
 function runBrief(){return contracts.length?TWISTS[TWIST]+' Contracts (+25 each): '+contracts.map(c=>c[0]).join('; ')+'.':''}
-function shootArrow(ax,az){
-  if(bowCD>0)return;bowCD=.24;P.shotK=1;
-  const c=hex(0xc9f0ff),m=new THREE.Mesh(new THREE.BoxGeometry(.07,.07,.9),new THREE.MeshBasicMaterial({color:0xc9f0ff}));
-  m.position.set(P.pos.x,P.y+1.25,P.pos.z);m.rotation.y=Math.atan2(ax,az);scene.add(m);
-  arrows.push({m,ax,az,life:.6,c});Snd.play('swing',false);
-}
 const xhair=document.createElement('div');xhair.id='xhair';$('app').appendChild(xhair);
-const _xv=new V3();
-function crossFoe(){          // the nearest foe inside a narrow cone in front of the hero
-  let best=null,bd=18;const fx=Math.sin(camYaw),fz=Math.cos(camYaw);
+const _xv=new V3(),_tg=new V3();let headshots=0;
+function aimRay(){            // what the screen centre is pointing at: a foe's body, its head, or open space
+  camera.getWorldDirection(_xv);const c=camera.position,h2=_xv.x*_xv.x+_xv.z*_xv.z||1;let best=null,bt=40;
   for(const e of DM()?Object.values(NET.rp):enemies){if(e.state==='dead')continue;
-    const x=e.pos.x-P.pos.x,z=e.pos.z-P.pos.z,d=Math.hypot(x,z);if(d<bd&&(x*fx+z*fz)>.97*d){bd=d;best=e}}
-  return best;
+    const t=((e.pos.x-c.x)*_xv.x+(e.pos.z-c.z)*_xv.z)/h2,sc=e.scale||1,y=c.y+_xv.y*t-(e.y||0);
+    if(t>2&&t<bt&&y>0&&y<2.3*sc&&Math.hypot(c.x+_xv.x*t-e.pos.x,c.z+_xv.z*t-e.pos.z)<.55*sc){bt=t;best={e,head:y>1.55*sc}}}
+  _tg.copy(c).addScaledVector(_xv,best?bt:25);return best;
+}
+function fireBow(){
+  if(bowCD>0||P.stun>0||P.dead||P.sliding||P.dashT>0)return;bowCD=.24;P.shotK=1;P.aimT=.8;
+  P.yaw=P.yawT=camYaw;aimRay();                                   // turn at once to where you are looking
+  const m=new THREE.Mesh(new THREE.BoxGeometry(.07,.07,.9),new THREE.MeshBasicMaterial({color:0xc9f0ff}));
+  m.position.set(P.pos.x,P.y+1.35,P.pos.z);const v=_tg.clone().sub(m.position).normalize();m.lookAt(_tg);scene.add(m);
+  arrows.push({m,v,life:.9});Snd.play('swing',false);
 }
 function bowTick(dt){
-  const aiming=state==='play'&&!document.querySelector('.screen.on')&&P.sw&&P.sw.kind==='bow';
-  if(aiming){_xv.set(P.pos.x+Math.sin(camYaw)*8,P.y+1.25,P.pos.z+Math.cos(camYaw)*8).project(camera);
-    xhair.style.left=(_xv.x+1)*50+'%';xhair.style.top=(1-_xv.y)*50+'%'}
-  xhair.style.display=aiming&&_xv.z<1?'block':'none';
-  bowCD-=dt;const locked=crossFoe();xhair.classList.toggle('lock',!!locked);
-  if(P.sw&&P.sw.kind==='bow'&&bowHeld&&bowCD<=0&&P.stun<=0&&!P.dead&&!P.sliding&&P.dashT<=0){
-    let ax=locked?locked.pos.x-P.pos.x:Math.sin(camYaw),az=locked?locked.pos.z-P.pos.z:Math.cos(camYaw);camManual=Math.max(camManual,.8);
-    const l=Math.hypot(ax,az)||1;ax/=l;az/=l;P.yaw=P.yawT=Math.atan2(ax,az);
-    shootArrow(ax,az)}
+  const bow=P.sw&&P.sw.kind==='bow',on=bow&&state==='play'&&!document.querySelector('.screen.on');
+  xhair.style.display=on?'block':'none';
+  if(on){const h=aimRay();xhair.classList.toggle('lock',!!h);xhair.classList.toggle('head',!!(h&&h.head))}
+  bowCD-=dt;if(on&&bowHeld)fireBow();
   for(let i=arrows.length-1;i>=0;i--){const a=arrows[i];a.life-=dt;let dead=a.life<=0;
-    for(let k=0;k<4&&!dead;k++){          // small steps so arrows never skip past a target
-      const p=a.m.position;p.x+=a.ax*dt*8;p.z+=a.az*dt*8;
-      const o={dx:a.ax,dz:a.az,kb:1.2,stun:.06},dmg=14*P.S.dmg;
-      if(blockedAt(p.x,p.z))dead=true;
-      else if(DM()){for(const v of Object.values(NET.rp))if(Math.hypot(v.pos.x-p.x,v.pos.z-p.z)<.9&&pvpHit(v,dmg,o)){dead=true;break}}
-      else{const e=enemies.find(n=>n.state!=='dead'&&Math.hypot(n.pos.x-p.x,n.pos.z-p.z)<.9);if(e){damageEnemy(e,dmg,o);dead=true}}
+    for(let k=0;k<5&&!dead;k++){          // small steps so arrows never skip past a target
+      const p=a.m.position;p.addScaledVector(a.v,dt*6.4);
+      if(p.y<0||blockedAt(p.x,p.z)){dead=true;break}
+      const e=(DM()?Object.values(NET.rp):enemies).find(n=>{const sc=n.scale||1,y=p.y-(n.y||0);return n.state!=='dead'&&y>0&&y<2.3*sc&&Math.hypot(n.pos.x-p.x,n.pos.z-p.z)<.6*sc});
+      if(!e)continue;
+      const head=p.y-(e.y||0)>1.55*(e.scale||1),o={dx:a.v.x,dz:a.v.z,kb:1.2,stun:.06},dmg=14*P.S.dmg*(head?2:1);
+      const hit=DM()?pvpHit(e,dmg,o):damageEnemy(e,dmg,o);dead=true;
+      if(head&&hit!==false){headshots++;if(!NET.started)earnCoins(2,p.x,p.z);toast('HEADSHOT','#ffd36b')}
     }
     if(dead){sparks(a.m.position,0,0,6,0xc9f0ff,4,.1);scene.remove(a.m);a.m.geometry.dispose();a.m.material.dispose();arrows.splice(i,1)}
   }
 }
 {const hold=v=>()=>{bowHeld=v};const b=$('bAtk');b.addEventListener('pointerdown',hold(true));
-  for(const n of ['pointerup','pointercancel','pointerleave'])b.addEventListener(n,hold(false));
+  for(const n of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(n,hold(false));
   addEventListener('keydown',e=>{if(e.code==='KeyJ')bowHeld=true});addEventListener('keyup',e=>{if(e.code==='KeyJ')bowHeld=false});addEventListener('blur',hold(false))}
 function dropSeals(){if(seals&&seals.m)for(const m of seals.m){scene.remove(m);m.geometry.dispose();m.material.dispose()}seals=null}
 /* level 1 landmarks and special rooms (solo) */
 let decor=null,rooms1=null;
 function buildDecor(){
+  FLOW=false;
   if(decor){think=null;scene.remove(decor);decor.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});decor=null;rooms1=null}
   if(NET.started)return;
   const start=rooms[LAY.main.rooms[0]],skip=[start,rooms[LAY.main.rooms[1]],rooms[LAY.B]];
@@ -2203,7 +2206,7 @@ function buildDecor(){
   if(RUNSEED)free.sort(()=>Math.random()-.5);decor=new THREE.Group();scene.add(decor);
   const put=(geo,color,x,y,z,glow=0,parent=decor)=>{const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:glow,roughness:.8,flatShading:true}));m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m};
   const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d),cyl=(a,b,h)=>new THREE.CylinderGeometry(a,b,h,9);
-  const [A,B,C]=free;buildThink(free);
+  const list=setFlow(free),[A,B,C]=list;buildThink(list);
   // 1 moon pool under a dead tree: heals
   put(cyl(2.3,2.5,.16),0x3f8fd8,A.wx,.1,A.wz,.55);
   put(cyl(.18,.45,4),0x2a2430,A.wx+2.9,2,A.wz+1);
@@ -2224,7 +2227,7 @@ function decorTick(dt){
   for(const [r,text] of [[d.A,'Moon Pool: stand in the water to heal'],[d.B,'Boulder run: jump it or wait'],[d.C,'Broken Mirror: find the lever']])
     if(!d.told.has(r)&&near(r.wx,r.wz,6)){d.told.add(r);toast(text,'#8fd3ff')}
   if(d.heal>0&&P.hp<P.maxHp&&P.y<.3&&near(d.A.wx,d.A.wz,2.3)){const h=Math.min(d.heal,dt*9,P.maxHp-P.hp);P.hp+=h;d.heal-=h}
-  const x=d.B.wx+Math.sin(d.t*(TWIST===3?2.6:1.5))*4;d.rock.position.x=x;d.rock.rotation.z=-x/.95;
+  const x=d.B.wx+Math.sin(d.t*((TWIST===3?2.6:1.5)+levelIdx*.12))*4;d.rock.position.x=x;d.rock.rotation.z=-x/.95;
   if(P.y<1.1&&near(x,d.B.wz,1.35))hurtPlayer(14);
   if(!d.pulled&&near(d.C.wx-3,d.C.wz,1.3)){d.pulled=true;d.arm.rotation.z=-.6;Snd.play('pickup');toast('Something rises…','#ffe39a')}
   if(d.pulled){d.chest.position.y=Math.min(0,d.chest.position.y+dt*.8);
@@ -2322,14 +2325,14 @@ function thinkTick(dt){
     q.beam.forEach((m,i)=>{const a=q.pts[i];let b=q.pts[i+1];m.visible=lit;
       if(i>0){const v=q.mir[i-1];if(v.turn){const an=v.aim;b=[a[0]+Math.sin(an)*1.6,a[1]+Math.cos(an)*1.6];if(lit){lit=!1}}}
       m.position.set((a[0]+b[0])/2,1.2,(a[1]+b[1])/2);m.scale.z=Math.hypot(b[0]-a[0],b[1]-a[1]);m.rotation.y=Math.atan2(b[0]-a[0],b[1]-a[1])});
-    if(!q.done&&q.mir.every(v=>!v.turn)){q.done=true;solved(q.pts[4][0],q.pts[4][1],0xffe39a);q.gem.material.color.setHex(0xffe39a);q.gem.material.emissive.setHex(0xffe39a);earnCoins(40,P.pos.x,P.pos.z);toast('The moonlight seal breaks','#ffe39a')}
+    if(!q.done&&q.mir.every(v=>!v.turn)){q.done=true;keyDone('M');solved(q.pts[4][0],q.pts[4][1],0xffe39a);q.gem.material.color.setHex(0xffe39a);q.gem.material.emissive.setHex(0xffe39a);earnCoins(40,P.pos.x,P.pos.z);toast('The moonlight seal breaks','#ffe39a')}
     if(!q.told&&near(q.D.wx,q.D.wz,6)){q.told=1;toast('Guide the moonlight to the gem: step to a mirror to turn it','#8fd3ff')}
   }
   const r=t.rid;
   if(r&&!r.done){
     if(!r.told&&near(r.E.wx,r.E.wz,6)){r.told=1;toast(r.clue,'#ffe39a')}
     const on=r.lev.findIndex(l=>near(l.x,l.z,1));
-    if(on>=0&&on!==r.on){if(on===r.order[r.step]){r.step++;r.lev[on].m.rotation.z=.7;Snd.play('pickup');if(r.step===3){r.done=true;solved(r.E.wx,r.E.wz+3.5,0xffe39a);earnCoins(40,P.pos.x,P.pos.z);toast('Riddle solved','#ffe39a')}}
+    if(on>=0&&on!==r.on){if(on===r.order[r.step]){r.step++;r.lev[on].m.rotation.z=.7;Snd.play('pickup');if(r.step===3){r.done=true;keyDone('R');solved(r.E.wx,r.E.wz+3.5,0xffe39a);earnCoins(40,P.pos.x,P.pos.z);toast('Riddle solved','#ffe39a')}}
       else{r.step=0;for(const l of r.lev)l.m.rotation.z=0;hurtPlayer(15);toast(r.clue,'#ff8aa0')}}
     r.on=on;
   }
@@ -2340,6 +2343,93 @@ function thinkTick(dt){
     for(const [m,gold] of [[c.a,false],[c.b,true]])if(near(m.position.x,m.position.z,1.3)&&!c.done){c.done=true;(gold?c.a:c.b).visible=false;m.userData.open=true;solved(m.position.x,m.position.z,gold?0xffd86a:0x5fe0a0);
       if(gold){earnCoins(60,P.pos.x,P.pos.z);hurtPlayer(30)}else P.hp=P.maxHp;Snd.play('pickup')}
   }
+}
+/* every level is a short story: three rooms in a set order, then the boss.
+   d duel, s skirmish, p pair, M mirror puzzle, R riddle, B boulder run. The puzzles in the plan open the boss door. */
+const PLANS=['dMB','sRB','MdR','BpR','dMp','RBM','MRd','dMR'],STYLE={s:0,d:1,p:2};
+let FLOW=false,flowSlots=[],plan='',needKeys=new Set();
+function setFlow(free){
+  const rs=LAY.main.rooms;plan=PLANS[levelIdx]||'';needKeys=new Set([...plan].filter(c=>c==='M'||c==='R'));
+  const slots=rs.slice(1).filter(i=>i!==LAY.B).slice(0,3).map(i=>rooms[i]);
+  for(const r of free){if(slots.length>=3)break;if(!slots.includes(r))slots.push(r)}       // short main paths borrow the nearest side rooms
+  FLOW=!NET.started&&!DAILY&&!!plan&&slots.length===3;
+  if(!FLOW)return free;
+  flowSlots=slots;const at={};[...plan].forEach((c,i)=>{if(c in STYLE)return;const r=slots[i];at[c]=r;r.state='cleared';r.cleared=true;r.fights=false});
+  const used=slots,rest=free.filter(r=>!used.includes(r)),take=c=>at[c]||rest.shift();
+  relicsNeeded=0;uiNodes();
+  const names={d:'a duel',s:'a skirmish',p:'two hunters',M:'the moon mirrors',R:'the three levers',B:'the boulder hall'};
+  setTimeout(()=>toast('Ahead: '+[...plan].map(c=>names[c]).join(', then ')+', then the boss','#8fd3ff'),1200);
+  return [rest.shift(),take('B'),rest.shift(),take('M'),take('R'),rest.shift()];
+}
+function fightStyle(r){
+  if(!FLOW)return encIdx%3;
+  const c=plan[flowSlots.indexOf(r)];return c in STYLE?STYLE[c]:encIdx%3;
+}
+function keyDone(k){
+  if(!FLOW||!needKeys.delete(k))return;
+  if(!needKeys.size){unlockGate();setTimeout(()=>toast('The boss door is open','#ffe39a'),2500)}
+  else setTimeout(()=>toast('One seal broken. Another puzzle remains','#ffe39a'),2500);
+}
+/* ---- level 5 is outdoors: a moonlit village of the old world ---- */
+function isVillage(){return levelIdx===4}
+let village=null,_house=null;
+function houseMat(){
+  if(_house)return _house;
+  const draw=glow=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+    const r=(col,a,b,w,h)=>{x.fillStyle=col;x.fillRect(a,b,w,h)};
+    r(glow?'#000':'#b9ab92',0,0,256,256);
+    if(!glow){for(let i=0;i<500;i++)r('rgba(60,45,30,.12)',Math.random()*256,Math.random()*256,3,3);
+      r('#6f6a66',0,226,256,30);for(const a of[0,122,246])r('#4a3524',a,0,10,226);for(const b of[38,128,222])r('#4a3524',0,b,256,9);
+      x.strokeStyle='#4a3524';x.lineWidth=8;x.beginPath();x.moveTo(132,128);x.lineTo(246,222);x.stroke()}
+    r(glow?'#ffb95a':'#ffd48a',40,62,52,54);r(glow?'#000':'#3a2a1c',63,62,6,54);r(glow?'#000':'#3a2a1c',40,86,52,6);
+    if(!glow){r('#3f2c1c',164,150,52,76);r('#c9a85a',204,188,6,6)}
+    const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;return t};
+  return _house=new THREE.MeshStandardMaterial({map:draw(false),emissiveMap:draw(true),emissive:0xffffff,emissiveIntensity:.75,roughness:.92,side:THREE.DoubleSide});
+}
+function buildVillage(){
+  if(village){scene.remove(village);village=null}
+  if(!isVillage())return;
+  applyTheme(Object.assign({},THEMES[LV.theme],{bg:'#14234a',fog:'#1b2b52',fogD:.011,tint:0xb8c4d8,hemiSky:0x9fb6ee,hemiGround:0x3a3428,key:0xcfdcff,torch:0xffb060}));hemiBase=hemi.intensity;
+  village=new THREE.Group();scene.add(village);
+  const mat=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.85},o)),sky=c=>new THREE.MeshBasicMaterial({color:c,fog:false});
+  const put=(g,geo,m,x,y,z)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=true;g.add(o);return o};
+  const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d),cyl=(a,b,h)=>new THREE.CylinderGeometry(a,b,h,8),ball=r=>new THREE.SphereGeometry(r,14,10);
+  const mid=rooms.reduce((a,r)=>[a[0]+r.wx/rooms.length,a[1]+r.wz/rooms.length],[0,0]);
+  put(village,ball(6),sky(0xf2f6ff),mid[0]+40,55,mid[1]+110);
+  {const p=[];for(let i=0;i<500;i++){const a=Math.random()*6.283,h=25+Math.random()*90;p.push(mid[0]+Math.cos(a)*130,h,mid[1]+Math.sin(a)*130)}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));village.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xffffff,size:1.4,sizeAttenuation:false,fog:false})))}
+  const wood=mat(0x6a4427),dark=mat(0x241a14),gold=mat(0xc9a85a,{metalness:.7,roughness:.35}),leaf=mat(0x2f5a3c,{flatShading:true}),hide=mat(0x5a3a26),lamp=mat(0xffd48a,{emissive:0xffb050,emissiveIntensity:1.3});
+  const at=(x,z)=>{const g=new THREE.Group();g.position.set(x,0,z);village.add(g);return g};
+  const tree=(x,z)=>{const g=at(x,z);life.sway.push([g,.035]);put(g,cyl(.16,.3,2),wood,0,1,0);for(const [r,y] of[[1.2,2.5],[.95,3.4],[.6,4.1]])put(g,new THREE.ConeGeometry(r,1.3,8),leaf,0,y,0)};
+  const post=(x,z)=>{const g=at(x,z);put(g,cyl(.07,.1,3),dark,0,1.5,0);const l=new THREE.Group();l.position.y=3.45;g.add(l);life.sway.push([l,.16]);put(l,box(.34,.42,.34),lamp,0,-.25,0);put(g,new THREE.ConeGeometry(.34,.28,4),dark,0,3.55,0)};
+  village.userData={heads:[],tails:[],sway:[],barrels:[],t:0};const life=village.userData;
+  const horse=g=>{const neck=new THREE.Group();neck.position.set(0,1.45,.5);g.add(neck);const tail=new THREE.Group();tail.position.set(0,1.3,-.75);g.add(tail);life.heads.push(neck);life.tails.push(tail);
+    put(g,new THREE.CapsuleGeometry(.36,.85,4,10),hide,0,1.15,0).rotation.x=Math.PI/2;
+    put(neck,cyl(.14,.24,.8),hide,0,.2,.18).rotation.x=.6;put(neck,new THREE.CapsuleGeometry(.17,.32,4,8),hide,0,.53,.52).rotation.x=1.9;
+    for(const [x,z] of[[-.22,.5],[.22,.5],[-.22,-.5],[.22,-.5]])put(g,cyl(.09,.06,.95),hide,x,.48,z);
+    for(const x of[-.09,.09])put(neck,new THREE.ConeGeometry(.06,.18,5),hide,x,.75,.4);put(tail,cyl(.05,.12,.8),dark,0,-.3,-.12).rotation.x=.45};
+  const carriage=(x,z)=>{const g=at(x,z);put(g,box(1.5,.9,2),wood,0,1.25,0);put(g,box(1.4,.55,1.5),dark,0,1.95,-.1);put(g,box(1.7,.12,2.1),gold,0,2.28,-.05);
+    for(const sx of[-.84,.84]){put(g,box(.04,.42,.55),lamp,sx*.86,1.95,-.1);for(const sz of[-.68,.68]){put(g,new THREE.TorusGeometry(.52,.07,8,20),dark,sx,.56,sz).rotation.y=Math.PI/2;for(let i=0;i<4;i++)put(g,box(.05,.98,.05),wood,sx,.56,sz).rotation.x=i*Math.PI/4}}
+    const h=new THREE.Group();h.position.set(0,0,2.35);g.add(h);horse(h);for(const sx of[-.5,.5])put(g,box(.06,.06,1.7),wood,sx,1,1.7);
+    obstacles.push({x,z:z+.6,hw:1,hd:2.3,h:2.4})};
+  const barrel=(x,z)=>{const g=at(x,z);put(g,cyl(.36,.36,.85),wood,0,.43,0);for(const y of[.18,.68])put(g,new THREE.TorusGeometry(.37,.035,6,16),dark,0,y,0).rotation.x=Math.PI/2;life.barrels.push({g,vx:0,vz:0})};
+  rooms.forEach((r,i)=>{barrel(r.wx-3,r.wz-3.6);barrel(r.wx+3.4,r.wz+3);post(r.wx-5.2,r.wz-5.2);post(r.wx+5.2,r.wz+5.2);
+    if(i%3===0)carriage(r.wx+4.6,r.wz-4);else{tree(r.wx+5,r.wz-5);if(i%3===1){const g=at(r.wx-4.8,r.wz+4.8);put(g,box(2,.9,1),wood,0,.45,0);put(g,box(2.3,.12,1.4),mat(i%2?0x8a2f2f:0x2f5f8a),0,2,0).rotation.x=.18;for(const sx of[-1,1])put(g,cyl(.05,.05,2),dark,sx,1,0);for(let k=0;k<5;k++)put(g,ball(.16),mat(0xd0702a),-.7+k*.35,1.02,0)}}});
+}
+function villageTick(dt){
+  if(!village||!isVillage())return;const L=village.userData;L.t+=dt;
+  const gust=Math.sin(L.t*.7)+Math.sin(L.t*1.9)*.5;
+  L.heads.forEach((h,i)=>{h.rotation.x=Math.sin(L.t*.9+i*2)*.1+Math.max(0,Math.sin(L.t*.23+i))*.45;h.rotation.y=Math.sin(L.t*.6+i)*.12});
+  L.tails.forEach((h,i)=>{h.rotation.z=Math.sin(L.t*2.6+i)*.35;h.rotation.x=gust*.08});
+  L.sway.forEach(([o,a],i)=>{o.rotation.z=a*(gust*.6+Math.sin(L.t*2+i)*.35)});
+  if(Math.random()<dt*14)emit(P.pos.x-9+Math.random()*12,.4+Math.random()*3.5,P.pos.z-6+Math.random()*16,2.2+gust,-.35,.3,3,.11,.08,.75,.5,.2,.9);   // leaves on the wind
+  for(const b of L.barrels){const p=b.g.position,dx=p.x-P.pos.x,dz=p.z-P.pos.z,d=Math.hypot(dx,dz);
+    if(d<.95&&P.y<1){const push=(P.sliding||P.dashT>0?9:P.act?7:2.5);b.vx+=dx/(d||1)*push*dt*8;b.vz+=dz/(d||1)*push*dt*8}
+    const nx=p.x+b.vx*dt,nz=p.z+b.vz*dt;
+    if(blockedAt(nx,p.z))b.vx*=-.5;else p.x=nx;
+    if(blockedAt(p.x,nz))b.vz*=-.5;else p.z=nz;
+    b.g.rotation.x+=b.vz*dt*1.4;b.g.rotation.z-=b.vx*dt*1.4;const k=Math.exp(-2.2*dt);b.vx*=k;b.vz*=k;
+    if(Math.hypot(b.vx,b.vz)<.6){b.g.rotation.x*=k;b.g.rotation.z*=k}}
 }
 function nextGoal(win){
   const g=[];const c=SWORDS.filter((w,i)=>!w.gone&&!isOwned(i)&&w.cost>(save.coins||0)).map(w=>w.cost).sort((a,b)=>a-b)[0];
@@ -2462,7 +2552,8 @@ function takeItem(r,it,by){
     r.relicTaken=true;relicsHeld++;mmRoomChanged(r);if(mine)earnCoins(8+levelIdx*2,P.pos.x,P.pos.z);
     toast(r.label+' taken','#ffb347');floater(P.pos.x,2.2,P.pos.z,'+1 fragment','#ffb347',1.2);
     uiNodesRefresh();
-    if(relicsHeld>=relicsNeeded){toast('All fragments claimed','#7dffc0');unlockGate()}
+    if(FLOW)showTip('A memory shard. The puzzles ahead open the boss door.',3000);
+    else if(relicsHeld>=relicsNeeded){toast('All fragments claimed','#7dffc0');unlockGate()}
     else showTip((relicsNeeded-relicsHeld)+' fragment'+(relicsNeeded-relicsHeld>1?'s':'')+' still hidden in the rooms.',3000);
     if(it.trap&&NET.role!=='client')startAmbush(r);
   }else if(!mine){
@@ -2493,7 +2584,7 @@ function unlockGate(){
   const b=rooms[LAY.B];if(!b.locked)return;
   b.locked=false;sealRoom(b,false);mmRoomChanged(b);
   toast('The Great Mirror is open','#ffe39a');Snd.play('open');
-  showTip('Every fragment is yours. Follow the glowing room on the map to the Great Mirror.',4600);
+  showTip(FLOW?'Follow the glowing room on the map to the Great Mirror.':'Every fragment is yours. Follow the glowing room on the map to the Great Mirror.',4600);
 }
 function farFromDoors(r,min=3.3,pp=P.pos){
   for(const d of r.doors)for(const c of d.cells)if(Math.hypot(pp.x-cellX(c.gx),pp.z-cellZ(c.gy))<min)return false;
@@ -2771,6 +2862,10 @@ function updateEnc(dt){
     if((allIn&&enc.gather0-enc.gather>.8)||enc.gather<=0)sealFight();
     return;
   }
+  if(!enc.shaped&&enc.q.length){enc.shaped=true;
+    if(!NET.started&&!enc.boss){const style=fightStyle(enc.room);
+      if(style===1){const big=enc.q.slice().sort((a,b)=>((CFG[b.t]||{}).hp||0)-((CFG[a.t]||{}).hp||0))[0];enc.q.length=0;enc.q.push({...big,tier:1});toast('A duel. Watch its swing, then strike','#ffe39a')}
+      else{enc.q.splice(style===0?3:2);toast(style===0?'A short skirmish':'Only two, but be careful','#8fd3ff')}}}
   enc.qT-=dt;
   if(enc.q.length&&enc.qT<=0){
     let alive=0;for(const e of enemies)if(e.state==='live'||e.state==='spawn')alive++;
@@ -2966,7 +3061,7 @@ function drawRoomLabels(g,s){
     const dd=Math.hypot(P.pos.x-x,P.pos.z-z);if(dd>16)continue;
     const p=toScreen(x,6.2,z);if(!p)continue;
     g.globalAlpha=clamp(1.6-dd/16,.4,1);g.font=`800 ${Math.round(17*s)}px "Barlow Condensed",Arial,sans-serif`;g.lineWidth=4*s;g.strokeStyle='rgba(0,0,0,.85)';
-    const t='Sealed: '+(relicsNeeded-relicsHeld)+' fragment'+(relicsNeeded-relicsHeld>1?'s':'')+' missing';
+    const t=FLOW?'Sealed: solve the puzzles on the main path':'Sealed: '+(relicsNeeded-relicsHeld)+' fragment'+(relicsNeeded-relicsHeld>1?'s':'')+' missing';
     g.strokeText(t,p.x,p.y);g.fillStyle='#ffd36b';g.fillText(t,p.x,p.y);
   }
   g.globalAlpha=1;
@@ -4322,12 +4417,12 @@ function playerAttack(k){
   const A=Object.assign({},base,{reach:(base.reach||3)*rm,arc:(base.arc||2)*Math.min(1.15,rm)});
   let ax=Math.sin(camYaw),az=Math.cos(camYaw);              // attack where you are looking
   f.aimT=.8;
-  let t=bestTarget(ax,az,4.5*rm);
+  let t=null;                 // no auto aim: you point, he strikes
   if(t&&((t.pos.x-f.pos.x)*ax+(t.pos.z-f.pos.z)*az)<.9*Math.hypot(t.pos.x-f.pos.x,t.pos.z-f.pos.z))t=null;   // a light nudge only, onto a foe almost dead ahead
   if(t){ax=t.pos.x-f.pos.x;az=t.pos.z-f.pos.z;const l=Math.hypot(ax,az)||1;ax/=l;az/=l}
   f.yaw=f.yawT=Math.atan2(ax,az);
   const kind=f.sw&&f.sw.kind;
-  if(kind==='bow'&&k!=='kick')return;                 // the bow fires from bowTick, along the crosshair
+  if(kind==='bow'&&k!=='kick'){fireBow();return}                 // the bow fires from bowTick, along the crosshair
   if(kind==='spear'&&k!=='kick'){A.pose='thrust';A.arc*=.4}
   if(kind==='hammer'&&k!=='kick'){A.arc*=1.25;A.kb*=1.8;A.stun*=1.5;A.heavy=true}
   startAct(f,A.pose,A.dur*f.S.atk,A,.05);
@@ -4795,7 +4890,7 @@ function tickAct(f,dt,onActive,onFire,onEnd){
   const a=f.act;if(!a)return;
   a.t+=dt;const u=a.t/a.dur,A=a.A;
   if(A){
-    if(!a.lunged&&u>=A.lungeU){a.lunged=true;f.vel.x+=Math.sin(f.yaw)*A.lunge*LUNGE_K;f.vel.z+=Math.cos(f.yaw)*A.lunge*LUNGE_K}
+    if(!a.lunged&&u>=A.lungeU){a.lunged=true;if(f!==P||W.m>.3)f.vel.x+=Math.sin(f.yaw)*A.lunge*LUNGE_K;if(f!==P||W.m>.3)f.vel.z+=Math.cos(f.yaw)*A.lunge*LUNGE_K}
     if(A.spin&&u>=.26&&u<=.88){f.yaw+=TAU*dt/(.62*A.dur);f.yawT=f.yaw}
     f.trailOn=!A.pulse&&!A.call&&!A.proj&&u>=A.h0-.16&&u<=A.h1+.12;
     if(!a.fired&&u>=A.h0){a.fired=true;if(onFire)onFire(f,A,a)}
@@ -4939,15 +5034,15 @@ function updatePlayer(dt,raw){
     const dsp=(DM()?dmSpeed(f):1)*(f.medT>0?.55:1)*slideRecMul(f)*(f.wrathT>0?1.08:1);
     mx=w.x*w.m*f.S.speed*mult*dsp*(f.surgeT>0?1.15:1);mz=w.z*w.m*f.S.speed*mult*dsp*(f.surgeT>0?1.15:1);
     {const mv=dmMove(f,mx,mz,w,dt);mx=mv[0];mz=mv[1]}
-    if(f===P){f.aimT=bowHeld&&f.sw&&f.sw.kind==='bow'?.8:Math.max(0,(f.aimT||0)-dt);
+    if(f===P){f.aimT=bowHeld?.8:Math.max(0,(f.aimT||0)-dt);
       if(f.aimT>0)camManual=Math.max(camManual,.5);}                  // the view holds still while you fight
     const aiming=f===P&&f.aimT>0;
     f.back=aiming&&w.m>.1&&(w.x*Math.sin(f.yaw)+w.z*Math.cos(f.yaw))<-.3;
     if(f.back){mx*=.75;mz*=.75}
-    if(!f.act&&!f.sliding&&!f.blocking){if(aiming)f.yawT=Math.atan2(Math.sin(camYaw),Math.cos(camYaw));else if(w.m>.1)f.yawT=Math.atan2(w.x,w.z)}
+    if((!f.act||aiming)&&!f.sliding&&!f.blocking){if(aiming)f.yawT=Math.atan2(Math.sin(camYaw),Math.cos(camYaw));else if(w.m>.1)f.yawT=Math.atan2(w.x,w.z)}
     // soft aim assist: during the wind-up the swing keeps tracking its target, so a moving enemy is not missed by a few degrees
     if(f.act&&f.act.A&&!f.act.A.pulse&&!f.act.A.fin&&!f.act.A.backstab&&f.act.t/f.act.dur<f.act.A.h0){
-      let tg=validLock()?lockE:bestTarget(Math.sin(f.yaw),Math.cos(f.yaw),4.5);
+      let tg=f===P?null:validLock()?lockE:bestTarget(Math.sin(f.yaw),Math.cos(f.yaw),4.5);
       if(tg&&!validLock()&&((tg.pos.x-f.pos.x)*Math.sin(f.yaw)+(tg.pos.z-f.pos.z)*Math.cos(f.yaw))<.9*Math.hypot(tg.pos.x-f.pos.x,tg.pos.z-f.pos.z))tg=null;
       if(tg){turnToward(f,Math.atan2(tg.pos.x-f.pos.x,tg.pos.z-f.pos.z),10*dt);f.yawT=f.yaw}
     }
@@ -5448,7 +5543,7 @@ function hudUpdate(raw){
   const g=hpPct<ghostHp?Math.max(hpPct,ghostHp-raw*28):hpPct;
   if(g!==ghostHp){ghostHp=g;el.hpGhost.style.width=g+'%'}
   if(kills!==lastKills){el.kills.textContent=kills;lastKills=kills}
-  if(el.relics){el.relics.textContent=relicsHeld;if(el.relicsNeed)el.relicsNeed.textContent=relicsNeeded}
+  if(el.relics){el.relics.parentNode.style.display=FLOW?'none':'';el.relics.textContent=relicsHeld;if(el.relicsNeed)el.relicsNeed.textContent=relicsNeeded}
   const pr=bossKilled?100:relicsHeld/(relicsNeeded+1)*100;
   if(Math.abs(pr-lastProg)>.1){el.prog.style.width=pr+'%';el.you.style.left=pr+'%';lastProg=pr}
   const dt='Level '+(levelIdx+1)+'  ·  '+(enc?(enc.boss?'Final chamber':enc.room.name):(curRoom?curRoom.name:'Corridor'));
@@ -5613,7 +5708,7 @@ function camClip(px,pz,cx,cz){
     if(blockedAt(x,z)||blockedAt(x+.3,z)||blockedAt(x-.3,z)||blockedAt(x,z+.3)||blockedAt(x,z-.3))return Math.max(.12,(i-1)/24)}
   return 1;
 }
-function camLook(dx,dy=0){camYaw-=dx*.0065;CAM.height=clamp(CAM.height+dy*.012,1.5,5.2);camManual=CAM.manualHold}      // + = drag right = look right
+function camLook(dx,dy=0){const k=save.sens||1;camYaw-=dx*.0065*k;CAM.lookUp=clamp((CAM.lookUp||0)-dy*.011*k,-1.3,2);camManual=CAM.manualHold}      // + = drag right = look right
 let camSq=0;
 function updateCamera(raw){
   const VP=viewP(),playing=state==='play'||state==='dead';
@@ -5621,7 +5716,7 @@ function updateCamera(raw){
   const focus=playing?camFocus(VP):null;
   if(W.m>.1)camManual=Math.max(0,camManual-raw);   // the view stays where you put it until you walk
   if(camSnapNow){camYaw=VP.yaw||0;camYawT=camYaw}
-  if(camManual<=0&&playing){
+  if(false){            // the joystick never turns the view
     if(focus&&false){        // fights no longer swing the camera for you
       const fdx=focus.pos.x-VP.pos.x,fdz=focus.pos.z-VP.pos.z;
       camYawT=Math.atan2(fdx,fdz);
@@ -5653,7 +5748,7 @@ function updateCamera(raw){
   const tr=save.shake?shake*shake:0,sT=performance.now()*.014;                       // trauma squared, smooth noise at about 14 Hz
   const sn=(t,s)=>Math.sin(t+s)*.55+Math.sin(t*2.3+s*1.7)*.3+Math.sin(t*4.1+s*2.9)*.15;
   camera.position.x+=sn(sT,1.3)*tr*.75;camera.position.y+=sn(sT,7.1)*tr*.5;
-  camera.lookAt(_c2);
+  _c2.y+=CAM.lookUp||0;camera.lookAt(_c2);
   if(tr>.001)camera.rotateZ(sn(sT,3.9)*tr*.055);                                      // a little roll sells the force (about 3 degrees at full trauma)
   if(camMot>.01&&VP.slideTurn)camera.rotateZ(clamp(-VP.slideTurn*.012,-.03,.03)*camMot);   // a slight bank into the turn
   fovKick=damp(fovKick,0,6,raw);camera.fov=CAM.fov+fovKick+camMot*3.2;camera.updateProjectionMatrix();
@@ -5924,7 +6019,7 @@ function resetGame(){
   hitStop=slowT=shake=hurtA=flashA=fovKick=abr=0;
   coinsRun=0;encIdx=0;enc=null;tokensUsed=0;ghostHp=100;lastHpPct=-1;lastKills=-1;lastCombo=-1;lastDepth='';lastBossName='';
   camSnap();camera.clearViewOffset();
-  uiNodes();dropSeals();buildDecor();seenEnc=0;lastChain=0;wisps.length=0;
+  uiNodes();dropSeals();buildDecor();buildVillage();seenEnc=0;lastChain=0;wisps.length=0;
 }
 /* ---- MOONSILVER: the coin of the Mirror. Echoes shed it when they fall.
    It buys you better steel, and the deeper Echoes carry better steel too. ---- */
@@ -6510,6 +6605,7 @@ function drawHits(g,s){
 function startRun(li,mode){tryFullscreen();
   li=+li;if(!(li>=0&&li<LEVELS.length)){alert('Invalid level');return}
   try{Snd.init();Snd.resume();Music.start()}catch(_){}
+  headshots=0;
   if(mode!=='retry'){DAILY=mode==='daily'?today():0;rollRun(li)}
   if(mode==='fresh'||mode==='daily')boons=[];
   else if(mode==='retry')boons=levelBoons.slice();
@@ -6535,6 +6631,13 @@ $('dailyBtn').onclick=()=>startRun(today()%LEVELS.length,'daily');
 $('stGo').addEventListener('click',()=>{if(contracts.length)setTimeout(()=>toast(runBrief().trim(),'#ffe39a'),2200)});
 $('stGo').addEventListener('click',()=>{if(document.body.classList.contains('touch'))setTimeout(()=>toast('Swipe the right side to look around','#8fd3ff'),900)});
 $('setLefty').textContent='Left-handed controls: '+(save.lefty?'On':'Off');
+{const b=document.createElement('button');b.className='setrow';b.id='setSens';$('setFps').after(b);
+  const L=[[.6,'Low'],[1,'Normal'],[1.5,'High'],[2,'Very high']],show=()=>b.textContent='Look sensitivity: '+(L.find(v=>v[0]===(save.sens||1))||L[1])[1];
+  b.onclick=()=>{const i=L.findIndex(v=>v[0]===(save.sens||1));save.sens=L[(i+1)%L.length][0];writeSave();show()};show()}
+{const b=document.createElement('button'),list=document.createElement('div');b.className='setrow';b.textContent='Combo moves';
+  list.style.cssText='display:none;grid-column:1/-1;text-align:left;font-size:13px;line-height:1.4';
+  list.innerHTML=COMBOS.map(c=>'<p><b>'+c.name+'</b>: '+c.how+'. '+c.info+'</p>').join('')+'<p>Specials recharge for 2.5 seconds.</p>';
+  b.onclick=()=>{list.style.display=list.style.display==='none'?'':'none'};$('setFps').after(b,list)}
 const startGame=()=>{if(state==='menu')toAvatars();else startRun(levelIdx,'retry')};
 function pauseGame(){
   if(state!=='play')return;
@@ -6663,6 +6766,7 @@ function showEnd(){
   shareBtn(runScore);
   lbAfterEnd();
   if(!NET.started)el.endMsg.textContent+=nextGoal(win);
+  if(headshots)el.endMsg.textContent+=' Headshots: '+headshots+'.';
   if(win&&contracts.length){const done=contracts.filter(c=>c[1]());if(done.length)earnCoins(25*done.length,P.pos.x,P.pos.z);
     el.endMsg.textContent+=' Contracts done: '+done.length+' of '+contracts.length+'.';contracts=[]}
   el.endMsg.textContent+='   ·   +'+coinsRun+' Moonsilver  (◈ '+save.coins+')';bankCoins();
@@ -6672,7 +6776,30 @@ function showEnd(){
 /* ---------------------------------------------------------------------
    INPUT
    --------------------------------------------------------------------- */
-const press=n=>{if(state==='play')buf[n]=.26};
+const COMBOS=[
+  {keys:['jump','slide'],win:.22,name:'Moon Cyclone',how:'Jump + Slide together (controller: ✕ + △)',info:'Spin and hit everything around you.'},
+  {keys:['jump','atk'],win:.6,name:'Skyfall',how:'Jump, then Sword (✕ then □)',info:'Crash down and blast nearby foes.'},
+  {keys:['dash','atk'],win:.45,name:'Silver Rush',how:'Dash, then Sword (○ then □)',info:'A piercing strike straight ahead.'}];
+const pressedAt={};let comboReady=0;
+function special(c){
+  const x=P.pos.x,z=P.pos.z,fx=Math.sin(camYaw),fz=Math.cos(camYaw),cyc=c.name==='Moon Cyclone',rush=c.name==='Silver Rush';
+  P.yaw=P.yawT=camYaw;P.iframes=Math.max(P.iframes||0,.5);
+  if(c.name==='Skyfall')P.vy=-18;
+  startAct(P,cyc?'spin':rush?'thrust':'overhead',cyc?.7:.5,{...ATK.wrath},.05);
+  for(const e of DM()?Object.values(NET.rp):enemies){if(e.state==='dead')continue;
+    const dx=e.pos.x-x,dz=e.pos.z-z,d=Math.hypot(dx,dz)||1,along=dx*fx+dz*fz;
+    if(rush?!(along>0&&along<7&&Math.abs(dx*fz-dz*fx)<1.4):d>(cyc?4.2:5))continue;
+    const o={dx:dx/d,dz:dz/d,kb:cyc?9:12,stun:.9,heavy:true};DM()?pvpHit(e,35*P.S.dmg,o):damageEnemy(e,35*P.S.dmg,o)}
+  if(rush){P.vel.x+=fx*16;P.vel.z+=fz*16}
+  ringFx(x,z,.4,cyc?4.6:5.4,.5,cyc?0x9be0ff:0xffd36b,1);for(let i=0;i<3;i++)sparks({x:x+fx*i,y:1,z:z+fz*i},0,0,12,cyc?0x9be0ff:0xffd36b,8,.14);
+  if(save.shake)fovKick=Math.max(fovKick,6);Snd.play('swing',true);toast(c.name.toUpperCase(),'#ffe39a');
+}
+const press=n=>{if(state!=='play')return;buf[n]=.26;
+  const now=performance.now()/1000;pressedAt[n]=now;
+  if(now<comboReady||P.dead||P.stun>0)return;
+  const c=COMBOS.find(c=>c.keys.includes(n)&&c.keys.every((k,i)=>{const at=pressedAt[k];return at!==undefined&&now-at<=c.win&&(c.win<.3||i===c.keys.length-1||at<=pressedAt[c.keys[i+1]])})&&(c.win<.3||n===c.keys[c.keys.length-1]));
+  if(c){comboReady=now+2.5;for(const k of c.keys){buf[k]=0;delete pressedAt[k]}special(c)}
+};
 const btnPtr=new Map();                  // pointerId -> button id: every finger is tracked on its own
 function bindBtn(id,down,up){
   const b=$(id);let mine=new Set();
@@ -6772,9 +6899,9 @@ $('app').addEventListener('contextmenu',e=>e.preventDefault());
 }
 
 { // hold Attack and slide the thumb to turn the camera at the same time
-  const ab=$('bAtk');let lastX=null,pid=null;
-  ab.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&pid===null){pid=e.pointerId;lastX=e.clientX}});
-  ab.addEventListener('pointermove',e=>{if(e.pointerId===pid&&state==='play'){camLook(e.clientX-lastX);lastX=e.clientX}});
+  const ab=$('bAtk');let lastX=null,lastY=null,pid=null;
+  ab.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&pid===null){pid=e.pointerId;lastX=e.clientX;lastY=e.clientY}});
+  ab.addEventListener('pointermove',e=>{if(e.pointerId===pid&&state==='play'){camLook(e.clientX-lastX,e.clientY-lastY);lastX=e.clientX;lastY=e.clientY}});
   const done=e=>{if(e.pointerId===pid){pid=null;lastX=null}};
   ab.addEventListener('pointerup',done);ab.addEventListener('pointercancel',done);ab.addEventListener('lostpointercapture',done);
   for(const ev of ['gesturestart','gesturechange','gestureend'])document.addEventListener(ev,e=>e.preventDefault());
@@ -7052,7 +7179,7 @@ function stepGame(raw){
   updatePlayer(pDt,raw);if(NET.started)netTick(raw);updateEnemies(dt);updateBurns(dt);updateAfterimages(dt);updateShocks(dt);updateProjectiles(dt);updateOrbs(dt);updateEnc(dt);updateRooms(dt);
   updateSurprise(dt);
   if(comboT>0){comboT-=dt;if(comboT<=0)combo=0}
-  if(state==='play'){moonTick(dt);decorTick(dt);thinkTick(dt)}
+  if(state==='play'){moonTick(dt);decorTick(dt);thinkTick(dt);villageTick(dt)}
   bowTick(dt);
   {const VP=viewP();focus.set(VP.pos.x,0,VP.pos.z)}
   updateBarriers(dt,simT);updateDoors(dt);updateLights(dt,simT);emitTorchFire(dt,simT);emitDust(dt);
