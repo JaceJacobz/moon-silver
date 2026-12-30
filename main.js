@@ -6634,10 +6634,6 @@ $('setLefty').textContent='Left-handed controls: '+(save.lefty?'On':'Off');
 {const b=document.createElement('button');b.className='setrow';b.id='setSens';$('setFps').after(b);
   const L=[[.6,'Low'],[1,'Normal'],[1.5,'High'],[2,'Very high']],show=()=>b.textContent='Look sensitivity: '+(L.find(v=>v[0]===(save.sens||1))||L[1])[1];
   b.onclick=()=>{const i=L.findIndex(v=>v[0]===(save.sens||1));save.sens=L[(i+1)%L.length][0];writeSave();show()};show()}
-{const b=document.createElement('button'),list=document.createElement('div');b.className='setrow';b.textContent='Combo moves';
-  list.style.cssText='display:none;grid-column:1/-1;text-align:left;font-size:13px;line-height:1.4';
-  list.innerHTML=COMBOS.map(c=>'<p><b>'+c.name+'</b>: '+c.how+'. '+c.info+'</p>').join('')+'<p>Specials recharge for 2.5 seconds.</p>';
-  b.onclick=()=>{list.style.display=list.style.display==='none'?'':'none'};$('setFps').after(b,list)}
 const startGame=()=>{if(state==='menu')toAvatars();else startRun(levelIdx,'retry')};
 function pauseGame(){
   if(state!=='play')return;
@@ -6819,6 +6815,10 @@ function bindBtn(id,down,up){
 }
 let jumpHeld=false,atkHeld=false;
 const jumpRelease=()=>{jumpHeld=false;if(P.vy>5)P.vy*=.55};
+{const b=document.createElement('button'),list=document.createElement('div');b.className='setrow';b.textContent='Combo moves';
+  list.style.cssText='display:none;grid-column:1/-1;text-align:left;font-size:13px;line-height:1.4';
+  list.innerHTML=COMBOS.map(c=>'<p><b>'+c.name+'</b>: '+c.how+'. '+c.info+'</p>').join('')+'<p>Specials recharge for 2.5 seconds.</p>';
+  b.onclick=()=>{list.style.display=list.style.display==='none'?'':'none'};$('setFps').after(b,list)}
 bindBtn('bAtk',()=>{atkHeld=true;press('atk')},()=>{atkHeld=false});bindBtn('bSlide',()=>press('slide'));bindBtn('bMed',()=>press('med'));bindBtn('bDash',()=>press('dash'));
 bindBtn('bPulse',()=>press('pulse'));bindBtn('bRun',()=>toggleRun());bindBtn('bJump',()=>{jumpHeld=true;press('jump')},jumpRelease);
 
